@@ -4,12 +4,13 @@
 
 YouTube 급상승 데이터의 수집·저장·파생·집계·홈 조합·AI 태깅·LLM 브리핑을 담당하는 FastAPI 앱이다.
 
-- `app/api/` — 라우터 계층 (trending, trends, videos, brief, home) + 의존성 (deps.py)
+- `app/api/` — 라우터 계층 (trending, trends, videos, brief, home, charts) + 의존성 (deps.py). brief는 SSE 스트리밍(`GET /api/brief/stream` — step 트레이스 + delta 토큰) 포함
 - `app/collector/` — YouTube Data API 수집 (youtube.py) 및 수집 실행 루프 (run.py)
-- `app/llm/` — Bedrock 호출 (bedrock.py, Bearer 인증 전용) 및 프롬프트 (prompts.py — 브리핑/리포트/태깅)
-- `app/store/` — DynamoDB 접근 (table.py) 및 키 규칙 단일 정의 (keys.py)
+- `app/llm/` — Bedrock 호출 (bedrock.py, Bearer 인증 전용 — converse/converse_stream) 및 프롬프트 (prompts.py — 브리핑/리포트/태깅)
+- `app/store/` — DynamoDB 접근 (table.py) 및 키 규칙 단일 정의 (keys.py). 96h 초과 범위는 `snapshots_sampled`(step 간격 GetItem 다운샘플, 앵커 결손 시 1h 후퇴 탐색)
 - `app/derive.py` — 스냅샷 간 파생 지표 계산
-- `app/aggregate.py` — 카테고리 점유율 등 집계
+- `app/aggregate.py` — 카테고리 점유율 등 집계 (첫 버킷 entered/exited는 null)
+- `app/categories.py` / `app/regions.py` / `app/charts.py` / `app/spotlights.py` — 고정 정의: 8분야, 국가 4종, YouTube Music 차트 5종, 채널 스포트라이트 3종
 - `app/home.py` — 홈 행 구성·인사이트 칩·퀴즈 추천 (순수 함수, I/O 없음)
 - `app/tagging.py` — 수집 후 AI 태깅 파이프라인. 최신 ALL 스냅샷 버킷 단위로 멱등하며, LLM 미설정·실패 시 조용히 스킵한다(태그는 부가 정보)
 

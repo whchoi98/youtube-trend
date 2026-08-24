@@ -2,14 +2,14 @@
 
 ## Overview
 
-YouTube Trends — YouTube KR 급상승 동영상을 수집·분석하는 서비스다. 넷플릭스형 홈(히어로 빌보드·가로 스트립 행·인사이트 칩·테마 10종·좌측 사이드바 주제 TOP 20 뷰), 전체 Top30/분야별 Top20(8개 카테고리), 조회수 급증 행, 국가별 랭킹(미·일·영·인 Top20), YouTube Music 공식 차트 5종, 지금 뜨는 채널 랭킹(구독자·총조회 결합), 채널 스포트라이트(AWS·Anthropic·OpenAI, 맨 하단), 오늘 첫 진입·순위 역주행 행, AI 태깅 기반 주제·무드 행, 취향 퀴즈 추천, 추이 분석(영상·YouTube Music 차트 시계열, 카테고리 점유율), LLM 브리핑/추이 리포트(SSE 스트리밍 + 마크다운 렌더)를 제공한다.
+YouTube Trends — YouTube KR 급상승 동영상을 수집·분석하는 서비스다. 넷플릭스형 홈(히어로 빌보드·가로 스트립 행·인사이트 칩·테마 10종·좌측 사이드바 주제 TOP 20 뷰), 전체 Top30/분야별 Top20(8개 카테고리), 조회수 급증 행, 국가별 랭킹(미·일·영·인 Top20), YouTube Music 공식 차트 5종, 지금 뜨는 채널 랭킹(구독자·총조회 결합), 채널 스포트라이트(AWS·Anthropic·OpenAI, 맨 하단), 오늘 첫 진입·순위 역주행 행, AI 태깅 기반 주제·무드 행, 취향 퀴즈 추천, 추이 분석(영상·YouTube Music 차트 시계열, 카테고리 점유율), LLM 브리핑/추이 리포트(SSE 스트리밍 + 마크다운 렌더)를 제공한다. 아이폰/아이패드 홈 화면 설치형 PWA(매니페스트 + 보수적 서비스 워커)를 지원한다.
 
 라이브: https://d2y73ug3aaah05.cloudfront.net (2026-08-04 배포, 계정 종속 — 재배포 시 URL 변동)
 
 ## Tech Stack
 
 - Backend: Python 3.12 + FastAPI (`backend/` — pytest 137개, venv는 `backend/.venv`)
-- Frontend: React 18 + Vite + TypeScript (`frontend/` — recharts, react-markdown)
+- Frontend: React 19 + Vite + TypeScript (`frontend/` — recharts, react-markdown + remark-gfm, PWA)
 - IaC: AWS CDK Python (`infra/` — 스택 `YoutubeTrendsStack`, VPC existing/new 2모드)
 - Container: Docker 멀티스테이지 (`backend/Dockerfile`, 빌드 컨텍스트 = 저장소 루트)
 - Data: DynamoDB 단일 테이블 (pk/sk, TTL 30일)
@@ -20,7 +20,7 @@ YouTube Trends — YouTube KR 급상승 동영상을 수집·분석하는 서비
 
 ```text
 backend/            - FastAPI 앱 + 테스트
-  app/api/          - 라우터 (trending, trends, videos, brief, home, deps)
+  app/api/          - 라우터 (trending, trends, videos, brief, home, charts, deps)
   app/collector/    - YouTube API 수집 (youtube.py, run.py)
   app/llm/          - Bedrock 호출·프롬프트 (bedrock.py, prompts.py)
   app/store/        - DynamoDB 접근 (table.py, keys.py — 키 규칙 단일 정의)
@@ -36,26 +36,29 @@ frontend/           - React SPA (로고 YOUTUBE TREND MONITOR — 상단 메뉴 
                       홈 / 시계열 추이 / 점유율·리포트)
   src/components/   - Hero(선택 빌보드), Row(타일/순위 칩/배지), Sidebar(주제 TOP 20),
                       PreviewCard(hover 팝오버), QuizModal, ThemeModal, SelectedTrend,
-                      VideoSeriesPanel, HistoryCharts, TrendsPanel, BriefPanel,
-                      InsightChips, Modal
+                      VideoSeriesPanel, ChartSeriesPanel, HistoryCharts, PeriodToggle,
+                      ChannelStrip, TrendsPanel, BriefPanel, InsightChips, Modal
   src/api.ts        - 단일 API 클라이언트
   src/themes.ts     - 테마 10종 정의 (CSS 변수 세트는 styles.css와 동기)
+  public/           - PWA 자산 (manifest.webmanifest, sw.js, icons/)
 infra/              - CDK Python (app.py, stacks/network.py, stacks/service.py)
-scripts/            - deploy.sh, smoke.sh
-docs/               - 문서 (reference/ 구현 레퍼런스, decisions/ ADR, runbooks/)
+scripts/            - deploy.sh, smoke.sh, setup.sh, install-hooks.sh
+tests/              - 저장소 구조·훅 셸 테스트 (run-all.sh)
+docs/               - architecture.md, api-reference.md, onboarding.md,
+                      reference/ 구현 레퍼런스, decisions/ ADR, runbooks/
 ```
 
 ## Key Commands
 
 - 백엔드 테스트: `cd backend && .venv/bin/pytest tests/ -q` (137개)
-- 프론트 게이트: `cd frontend && npx tsc --noEmit && npm run build`
+- 프론트 게이트: `cd frontend && npx tsc --noEmit && npm run build` (린트: `npm run lint` — oxlint)
 - 배포: `./scripts/deploy.sh`
 - 스모크: `./scripts/smoke.sh <SiteUrl>`
 - CDK synth: `cd infra && npx aws-cdk@2 synth` (시스템 cdk는 버전 비호환 — 반드시 `npx aws-cdk@2` 사용)
 
 ## API Surface
 
-- `GET /api/home` — 홈 조합: 히어로(1위+차트인 시간)·인사이트 칩·채널 랭킹(channels)·행 구성(top10/accel/new/climb/chart×5/topic/vibe/category/region/spotlight)·태그 병합
+- `GET /api/home` — 홈 조합: 히어로(1위+차트인 시간)·인사이트 칩·채널 랭킹(channels)·행 구성(top10/accel/new/climb/chart×5/topic/vibe/category/region/spotlight)·태그 병합. 프로세스 내 30초 캐시(프론트 60초 폴링과 정합)
 - `GET /api/charts/{chartId}/videos/{videoId}/history?hours` — YouTube Music 차트 곡 시계열 (hours 2~720 — 수집 시 적재하는 곡별 소형 포인트 조회)
 - `POST /api/quiz {mood, time, style}` — 취향 퀴즈(4×3×3 선택지, 36유형 합성명) → 유형명 + 맞춤 추천 카드 (결정적, LLM 미호출)
 - `GET /api/trending?scope=all|{catId}` — 전체 Top30 / 카테고리 Top10

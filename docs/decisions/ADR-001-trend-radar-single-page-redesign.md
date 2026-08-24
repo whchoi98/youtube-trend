@@ -3,6 +3,14 @@
 <a href="#english"><img src="https://img.shields.io/badge/lang-English-blue.svg" alt="English"></a>
 <a href="#한국어"><img src="https://img.shields.io/badge/lang-한국어-red.svg" alt="Korean"></a>
 
+## Amendments
+
+원문(Status: Accepted, 2026-08-14)은 아래 본문 그대로 보존한다. 이후 결정이 본문 일부를 대체했다.
+
+- age(연령대) 행은 vibe(무드) 행으로 교체됐다 (커밋 c932af7).
+- 8유형 퀴즈는 36유형 합성으로 확장됐다 (커밋 8f0b242).
+- 단일 페이지 구성은 상단 메뉴 3화면(홈 / 시계열 추이 / 점유율·리포트)으로 재분할됐다 (커밋 4c94977).
+
 ---
 
 <a id="english"></a>

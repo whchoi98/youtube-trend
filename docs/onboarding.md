@@ -85,6 +85,9 @@ cd backend && .venv/bin/pytest tests/ -q
 # 프론트엔드 게이트 (타입 체크 + 빌드)
 cd frontend && npx tsc --noEmit && npm run build
 
+# 프론트엔드 린트 (oxlint)
+cd frontend && npm run lint
+
 # CDK synth (배포 없이 템플릿 생성 확인)
 cd infra && npx aws-cdk@2 synth
 ```
@@ -92,8 +95,10 @@ cd infra && npx aws-cdk@2 synth
 ## 프로젝트 개요
 
 - `CLAUDE.md` — 프로젝트 컨텍스트와 규칙
+- `README.md` — 프로젝트 소개, 설정 변수, VPC 모드, 키 회전 절차 (영/한 이중 언어)
 - [docs/architecture.md](architecture.md) — 시스템 설계 (레이어, 다이어그램, 설계 결정)
 - [docs/api-reference.md](api-reference.md) — API 엔드포인트 상세
+- [docs/reference/](reference/INDEX.md) — 레이어별 구현 레퍼런스 8종 (infrastructure / data / api / iac / frontend / ui / security / agent-llm)
 - [docs/decisions/](decisions/) — 아키텍처 결정 기록(ADR)
 - [docs/runbooks/](runbooks/) — 운영 절차
 
@@ -125,6 +130,9 @@ cd infra && npx aws-cdk@2 synth
 - **기준 스냅샷(baseline)과 파생 필드** — 순위 변동(delta)·시간당 조회수(viewsPerHour)는 1~4시간 전 스냅샷과 비교해 계산한다. 기준이 없으면 파생 필드는 전부 `null`이다(오류가 아닌 정상 상태).
 - **degraded 폴백** — 카테고리별 수집이 실패하면 전체 Top 30에서 해당 카테고리를 파생하고 스냅샷에 `degraded=true`로 표시한다.
 - **LLM 캐시** — 브리프/리포트는 (kind, scope, 시간 버킷)당 1회 생성 후 DynamoDB에 캐시된다(TTL 2일). 응답의 `cached` 필드로 구분한다.
+- **홈 서버측 조합(`/api/home`)** — 히어로·인사이트 칩·채널 랭킹·행 구성(top10/accel/new/climb/chart/topic/vibe/category/region/spotlight)과 태그 병합을 서버가 한 번에 조합해 홈이 1요청으로 렌더된다. 조합 결과는 프로세스 내 30초 캐시로 재사용된다(`app/api/home.py`의 `CACHE_TTL_SECONDS` — 프론트 60초 폴링과 정합).
+- **AI 태깅 파이프라인** — 수집 완료 후 버킷당 Bedrock 1콜로 최신 ALL 스냅샷을 일괄 태깅한다(`app/tagging.py`). 같은 버킷에 대해 멱등이며, 토큰 미설정·호출 실패 시 조용히 스킵한다(태그는 부가 정보 — 태그 기반 행만 빠지고 나머지는 정상).
+- **시계열 조회 규칙** — 카테고리 점유율(`/api/trends/categories`)은 96h 초과 요청 시 `step=ceil(hours/96)` 간격 GetItem 다운샘플로 응답하고 `stepHours`를 함께 반환한다(ADR-002). 영상·차트 곡 포인트는 목록(급상승/차트)에 올라 있는 동안만 수집 시 적재된다 — 목록에서 빠지면 그 시점부터 시계열이 끊긴 것이 정상이다.
 
 ## 트러블슈팅
 
@@ -136,6 +144,8 @@ cd infra && npx aws-cdk@2 synth
 | `GET /api/trending`이 `[]` | 첫 수집(매시 정각) 전 — 오류가 아니다. 다음 정각까지 대기 |
 | 백엔드 기동 시 `KeyError: 'TABLE_NAME'` | `dev_app`은 `TABLE_NAME` 환경변수가 필수다 — 로컬 실행 절 참조 |
 | 배포 직후 사이트 403 | `ORIGIN_VERIFY_TOKEN` 미고정 시 CloudFront 전파(수 분) 동안 발생 — 토큰을 `.env`에 고정한다 |
+| 프로덕션 빌드를 로컬로 띄웠는데 자산이 낡아 보임 | 서비스 워커 캐시 — `index.html`이 `sw.js`를 등록하므로 이전 자산이 SW 캐시에 남는다. 브라우저 개발자 도구에서 서비스 워커 등록 해제 + 캐시 삭제 후 새로고침한다 |
+| 특정 시각의 수집 스냅샷이 통째로 없음 | YouTube API 일일 쿼터 소진(403 quotaExceeded) — 해당 시각 수집은 스킵된다. 자정 PT 쿼터 리셋 후 다음 정각부터 자동 회복되므로 조치가 필요 없다 |
 
 ## 참고 자료
 

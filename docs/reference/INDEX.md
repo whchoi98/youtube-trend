@@ -22,7 +22,7 @@ structure (Overview / Components / Key Decisions / Code Pointers / Cross-referen
 | Agent · LLM | [agent-llm.md](agent-llm.md) | present |
 <!-- /AUTO-MANAGED -->
 
-Last updated: 2026-08-04 (managed by /init-project, /add-reference-doc, /sync-docs)
+Last updated: 2026-08-18 (managed by /init-project, /add-reference-doc, /sync-docs)
 
 <a id="korean"></a>
 ## 한국어
@@ -43,4 +43,4 @@ Last updated: 2026-08-04 (managed by /init-project, /add-reference-doc, /sync-do
 | Agent · LLM | [agent-llm.md](agent-llm.md) | 있음 |
 <!-- /AUTO-MANAGED -->
 
-최종 갱신: 2026-08-04 (/init-project, /add-reference-doc, /sync-docs가 관리)
+최종 갱신: 2026-08-18 (/init-project, /add-reference-doc, /sync-docs가 관리)

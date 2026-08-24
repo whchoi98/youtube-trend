@@ -3,11 +3,11 @@
 [![License](https://img.shields.io/badge/License-Not%20Declared-lightgrey.svg)]()
 [![Version](https://img.shields.io/badge/Version-0.1.0-green.svg)]()
 [![Python](https://img.shields.io/badge/Python-3.12-blue.svg)]()
-[![React](https://img.shields.io/badge/React-18-61DAFB.svg)]()
+[![React](https://img.shields.io/badge/React-19-61DAFB.svg)]()
 <a href="#english"><img src="https://img.shields.io/badge/lang-English-blue.svg" alt="English"></a>
 <a href="#korean"><img src="https://img.shields.io/badge/lang-한국어-red.svg" alt="Korean"></a>
 
-Collect YouTube KR trending data hourly and explore it on the Trend Radar single-page UI — rank movement, AI-tagged card rows, a taste quiz, and LLM briefings with Amazon Bedrock. | YouTube KR 인기 급상승 데이터를 시간 단위로 수집하고, Trend Radar 단일 페이지 UI에서 순위 변동·AI 태깅 카드 행·취향 퀴즈를 탐색하며, Amazon Bedrock으로 LLM 브리핑을 생성합니다.
+Collect YouTube KR trending data hourly and explore it on the Trend Monitor UI — rank movement, AI-tagged card rows, a taste quiz, and SSE-streamed LLM briefings with Amazon Bedrock. | YouTube KR 인기 급상승 데이터를 시간 단위로 수집하고, Trend Monitor UI에서 순위 변동·AI 태깅 카드 행·취향 퀴즈를 탐색하며, Amazon Bedrock으로 SSE 스트리밍 LLM 브리핑을 생성합니다.
 
 ---
 
@@ -17,16 +17,22 @@ Collect YouTube KR trending data hourly and explore it on the Trend Radar single
 
 ## Overview
 
-YouTube Trends is a capstone application that collects YouTube KR trending data every hour and presents it on **Trend Radar**, a single-page feed with a hero card, AI-tagged card rows, a taste quiz, 10 color themes, and Bedrock LLM briefings. The backend is FastAPI + DynamoDB, the frontend is a React SPA, and AWS CDK deploys the CloudFront/ALB/Fargate architecture.
+YouTube Trends is a capstone application that collects YouTube KR trending data every hour and presents it on **Trend Monitor**, a single-page app with three screens on the top menu (home / time-series trends / category share · reports). The home screen is a Netflix-style feed with a hero billboard, AI-tagged card rows, a taste quiz, and 10 color themes. The backend is FastAPI + DynamoDB, the frontend is a React 19 SPA, and AWS CDK deploys the CloudFront/ALB/Fargate architecture.
 
 ## Features
 
-- **Trend Radar home** — A single-page feed (`GET /api/home`, refreshed every 60 seconds): a hero card for the overall #1 video (chart-in tenure, NEW chip), rule-based insight chips (no LLM), and scroll-snap card rows — overall Top-10, fastest rising by views/hour, AI topic rows, age-group rows, and 8 fixed category rows (Music, Gaming, Entertainment, News & Politics, Sports, Film & Animation, Science & Technology, Comedy). Rank delta badges against the previous snapshot and NEW markers for first-time entries are kept on every card.
-- **AI tagging rows** — After each hourly collection, a single Bedrock call tags the latest overall snapshot with a fixed vocabulary (topics / age group / vibe). The tags feed the topic and age-group rows and the quiz scoring; if no Bedrock key is set, the home feed still works and tag-based rows are simply omitted.
-- **Taste quiz** — Three questions (mood / time / style) are scored deterministically against tags and category weights (`POST /api/quiz`, no LLM call), returning one of 8 fixed types plus a personalized Top-10 row inserted at the top of the home feed.
+- **Trend Monitor home** — A home feed (`GET /api/home`, refreshed every 60 seconds): a hero billboard for the overall #1 video (chart-in tenure, NEW chip), rule-based insight chips (no LLM), and scroll-snap card rows — overall Top-10, fastest rising by views/hour, today's first entries, rank comebacks, AI topic/vibe rows, and 8 fixed category rows (Music, Gaming, Entertainment, News & Politics, Sports, Film & Animation, Science & Technology, Comedy). Rank delta badges against the previous snapshot and NEW markers for first-time entries are kept on every card.
+- **Country rankings** — Top-20 rows for the US, Japan, the UK, and India.
+- **YouTube Music official charts** — 5 chart rows; every track deep-links to music.youtube.com.
+- **Channel ranking and spotlights** — A trending-channel ranking that combines subscriber and total-view counts, plus channel spotlight rows (AWS, Anthropic, OpenAI) at the bottom of the feed.
+- **Sidebar topic view** — A left sidebar with a topic TOP 20 view.
+- **Hover preview cards** — Hovering a card opens a preview popover that includes an AI one-liner.
+- **AI tagging rows** — After each hourly collection, a single Bedrock call tags the latest overall snapshot with a fixed vocabulary (topics / age / vibe). The tags feed the topic and vibe rows (`힐링`/`도파민`) and the quiz scoring; if no Bedrock key is set, the home feed still works and tag-based rows are simply omitted.
+- **Taste quiz** — Three questions with 4/3/3 choices — mood (`힐링`/`도파민`/`지식`/`감동`), time (`낮`/`심야`/`출퇴근길`), style (`몰입`/`가볍게`/`같이 보기`) — are scored deterministically against tags and category weights (`POST /api/quiz`, no LLM call). The type name is composed from the time + mood + style vocabulary (36 types), and a personalized Top-10 row is inserted at the top of the home feed.
 - **10 color themes** — `[data-theme]` CSS variable sets (default `neon-hunter`), switchable from the top-bar theme modal and persisted in localStorage.
-- **Trend time-series charts** — A per-video rank/view chart in the detail modal (log/linear toggle) and a bottom panel charting per-category shares and entered/exited flows over the last 48 hours.
-- **LLM brief / trend report** — Generate a current-snapshot summary (`now`) or day-over-day comparison (`daily`) briefing and a 48-hour trend report with Bedrock (Claude, Bearer authentication). Results are cached per hour.
+- **Trend time-series screens** — A per-video rank/view chart in the detail modal (log/linear toggle), a time-series screen for per-video and YouTube Music chart series, and a share/report screen charting per-category shares and entered/exited flows — with a 24h / 1-week / 1-month period toggle.
+- **LLM brief / trend report** — Generate a current-snapshot summary (`now`) or day-over-day comparison (`daily`) briefing and a 48-hour trend report with Bedrock (Claude, Bearer authentication), streamed over SSE with a step-by-step pipeline trace and rendered as markdown. Results are cached per hour.
+- **PWA and typography** — Installable on the iPhone/iPad home screen (manifest + service worker) with a self-hosted NanumSquare webfont.
 
 ## Architecture
 
@@ -178,25 +184,29 @@ Switch with `VPC_MODE` in `.env`.
    ```
 5. Revoke the old key at the issuer only after confirming the new task is healthy.
 
+See [docs/runbooks/secret-rotation.md](docs/runbooks/secret-rotation.md) for the detailed procedure.
+
 ## Project Structure
 
 ```text
 youtube-trends/
   backend/           # FastAPI app (collector, store, derive, tagging, llm, api)
     app/             # Application source
-    tests/           # pytest suite (92 tests)
+    tests/           # pytest suite (137 tests)
     Dockerfile       # Multi-stage image (build context = repo root)
-  frontend/          # React 18 + Vite + TypeScript SPA (recharts, react-markdown)
-    src/             # Single-page Trend Radar app (App.tsx, components, API client)
+  frontend/          # React 19 + Vite + TypeScript SPA (recharts, react-markdown, remark-gfm)
+    src/             # Trend Monitor SPA (App.tsx, components, API client)
+    public/          # PWA assets (manifest.webmanifest, sw.js, icons/)
   infra/             # AWS CDK (Python) — YoutubeTrendsStack
-  scripts/           # deploy.sh, smoke.sh
+  scripts/           # deploy.sh, smoke.sh, setup.sh, install-hooks.sh
+  tests/             # Repo-level shell tests (hooks, structure, run-all.sh)
   docs/              # Documentation
 ```
 
 ## Testing
 
 ```bash
-# Backend: 92 tests
+# Backend: 137 tests
 cd backend && .venv/bin/pytest tests/ -q
 
 # Frontend gate: type check + build
@@ -212,11 +222,13 @@ The base path is `/api`. Every error response has the form `{"error": "<Korean m
 | 1 | `GET /api/trending?scope=` | Top-30 list. `scope` is `all` or a category ID (default `all`) | 200 (`[]` if no snapshot) | 400 invalid `scope` |
 | 2 | `GET /api/categories` | Fixed list of 8 categories | 200 | — |
 | 3 | `GET /api/videos/{video_id}/history?hours=` | Per-video view/rank history. `hours` 1-720 (default 168) | 200 | 400 out-of-range `hours` (FastAPI validation) |
-| 4 | `GET /api/trends/categories?hours=` | Per-category share and entered/exited time series. `hours` 2-96 (default 48, safety margin for the DynamoDB 1MB Query limit) | 200 | 400 out-of-range `hours` |
-| 5 | `POST /api/brief` `{scope, mode}` | LLM briefing. `mode` is `now`\|`daily` | 200 `{brief, cached}` | 400 invalid `scope`/`mode` · 409 no snapshot/baseline · 502 Bedrock upstream error · 503 key not configured |
-| 6 | `POST /api/trends/report` `{scope}` | 48-hour trend report | 200 `{report, cached}` | 400 invalid `scope` · 409 no snapshot · 502 Bedrock upstream error · 503 key not configured |
-| 7 | `GET /api/home` | Trend Radar home feed — hero, insight chips, and card rows composed from the latest snapshot (with AI tags when available) | 200 `{capturedAt, tagged, llmEnabled, insights, hero, rows}` | 409 no snapshot |
-| 8 | `POST /api/quiz` `{mood, time, style}` | Taste quiz — deterministic scoring, no LLM call | 200 `{type, items}` | 400 invalid body · 409 no snapshot |
+| 4 | `GET /api/charts/{chart_id}/videos/{video_id}/history?hours=` | Per-track time series for a YouTube Music chart. `hours` 2-720 (default 168) | 200 `{chartId, videoId, points}` | 400 unknown `chart_id` / out-of-range `hours` |
+| 5 | `GET /api/trends/categories?hours=` | Per-category share and entered/exited time series. `hours` 2-720 (default 48). Above 96, points are downsampled at `step=ceil(hours/96)` intervals and the response includes `stepHours`; the first bucket's entered/exited are `null` | 200 | 400 out-of-range `hours` |
+| 6 | `POST /api/brief` `{scope, mode}` | LLM briefing. `mode` is `now`\|`daily` | 200 `{brief, cached}` | 400 invalid `scope`/`mode` · 409 no snapshot/baseline · 502 Bedrock upstream error · 503 key not configured |
+| 7 | `GET /api/brief/stream?scope=&mode=` | SSE streaming briefing/report. `mode` is `now`\|`daily`\|`trend` — `step` pipeline-trace events, `delta` tokens, then `done`/`error` | 200 (SSE) | Errors before the stream starts follow HTTP 400/409/502/503 (same contract as #6) |
+| 8 | `POST /api/trends/report` `{scope}` | 48-hour trend report | 200 `{report, cached}` | 400 invalid `scope` · 409 no snapshot · 502 Bedrock upstream error · 503 key not configured |
+| 9 | `GET /api/home` | Home feed — hero, insight chips, channel ranking, and card rows composed from the latest snapshot (with AI tags when available) | 200 `{capturedAt, channels, tagged, llmEnabled, insights, hero, rows}` | 409 no snapshot |
+| 10 | `POST /api/quiz` `{mood, time, style}` | Taste quiz — deterministic scoring, no LLM call | 200 `{type, items}` | 400 invalid body · 409 no snapshot |
 
 In addition, there are `GET /healthz` (ALB health check only; always 200 "ok" without touching external dependencies) and SPA static file serving (`GET /*`) for every request that matches none of the paths above.
 
@@ -225,10 +237,10 @@ In addition, there are `GET /healthz` (ALB health check only; always 200 "ok" wi
 | Code | Meaning | Where |
 |---|---|---|
 | 200 | Success | All endpoints |
-| 400 | Bad request (invalid `scope`/`mode`/body, query parameter validation failure) | 1, 3, 4, 5, 6, 8 |
-| 409 | No data to show yet (no latest snapshot, no baseline for `daily` comparison) | 5, 6, 7, 8 |
-| 502 | Bedrock response error (abnormal status code, parse failure) | 5, 6 |
-| 503 | LLM feature disabled (`AWS_BEARER_TOKEN_BEDROCK` not set) | 5, 6 |
+| 400 | Bad request (invalid `scope`/`mode`/body, query parameter validation failure) | 1, 3, 4, 5, 6, 7, 8, 10 |
+| 409 | No data to show yet (no latest snapshot, no baseline for `daily` comparison) | 6, 7, 8, 9, 10 |
+| 502 | Bedrock response error (abnormal status code, parse failure) | 6, 7, 8 |
+| 503 | LLM feature disabled (`AWS_BEARER_TOKEN_BEDROCK` not set) | 6, 7, 8 |
 
 ## Cost Overview
 
@@ -267,16 +279,22 @@ No license has been declared for this project. Until a license is added, all rig
 
 ## 개요
 
-YouTube Trends는 YouTube KR 인기 급상승 데이터를 시간 단위로 수집해 **Trend Radar** 단일 페이지 피드 — 히어로 카드, AI 태깅 카드 행, 취향 퀴즈, 10종 컬러 테마, Bedrock LLM 브리핑 — 로 보여주는 캡스톤 애플리케이션입니다. 백엔드는 FastAPI + DynamoDB, 프론트엔드는 React SPA이며, AWS CDK로 CloudFront/ALB/Fargate 구성을 배포합니다.
+YouTube Trends는 YouTube KR 인기 급상승 데이터를 시간 단위로 수집해 **Trend Monitor** — 상단 메뉴 3화면(홈 / 시계열 추이 / 점유율·리포트)으로 구성된 단일 페이지 앱 — 로 보여주는 캡스톤 애플리케이션입니다. 홈 화면은 히어로 빌보드, AI 태깅 카드 행, 취향 퀴즈, 10종 컬러 테마를 갖춘 넷플릭스형 피드입니다. 백엔드는 FastAPI + DynamoDB, 프론트엔드는 React 19 SPA이며, AWS CDK로 CloudFront/ALB/Fargate 구성을 배포합니다.
 
 ## 주요 기능
 
-- **Trend Radar 홈** — 단일 페이지 피드(`GET /api/home`, 60초 주기 갱신)입니다. 전체 1위 영상의 히어로 카드(차트인 시간·NEW 칩), 규칙 기반 인사이트 칩(LLM 미사용), 스크롤 스냅 카드 행 — 전체 Top-10, 시간당 조회수 급상승, AI 주제 행, 연령대 행, 8개 고정 카테고리(음악/게임/엔터테인먼트/뉴스·정치/스포츠/영화·애니메이션/과학기술/코미디) 행 — 으로 구성됩니다. 직전 스냅샷 대비 순위 변동(델타 배지)과 신규 진입(NEW) 표시는 모든 카드에 유지됩니다.
-- **AI 태깅 행** — 매시 수집 후 Bedrock 1회 호출로 최신 전체 스냅샷에 고정 어휘(topics/age/vibe) 태그를 붙입니다. 태그는 주제·연령대 행과 퀴즈 채점에 쓰이며, Bedrock 키가 없어도 홈 피드는 정상 동작하고 태그 기반 행만 생략됩니다.
-- **취향 퀴즈** — 3문항(기분/시간대/스타일)을 태그와 카테고리 가중치로 결정적으로 채점해(`POST /api/quiz`, LLM 미호출) 8가지 고정 유형 중 하나와 맞춤 Top-10 행을 반환하고, 홈 피드 상단에 행으로 삽입합니다.
+- **Trend Monitor 홈** — 홈 피드(`GET /api/home`, 60초 주기 갱신)입니다. 전체 1위 영상의 히어로 빌보드(차트인 시간·NEW 칩), 규칙 기반 인사이트 칩(LLM 미사용), 스크롤 스냅 카드 행 — 전체 Top-10, 시간당 조회수 급상승, 오늘 첫 진입, 순위 역주행, AI 주제/무드 행, 8개 고정 카테고리(음악/게임/엔터테인먼트/뉴스·정치/스포츠/영화·애니메이션/과학기술/코미디) 행 — 으로 구성됩니다. 직전 스냅샷 대비 순위 변동(델타 배지)과 신규 진입(NEW) 표시는 모든 카드에 유지됩니다.
+- **국가별 랭킹** — 미국·일본·영국·인도 Top-20 행을 제공합니다.
+- **YouTube Music 공식 차트** — 차트 5종 행을 제공하며, 모든 곡이 music.youtube.com으로 딥링크됩니다.
+- **채널 랭킹·스포트라이트** — 구독자 수와 총조회수를 결합한 지금 뜨는 채널 랭킹과, 피드 맨 하단의 채널 스포트라이트 행(AWS·Anthropic·OpenAI)을 제공합니다.
+- **사이드바 주제 뷰** — 좌측 사이드바에서 주제 TOP 20 뷰를 제공합니다.
+- **hover 프리뷰 카드** — 카드에 마우스를 올리면 AI 한 줄 설명을 포함한 프리뷰 팝오버가 열립니다.
+- **AI 태깅 행** — 매시 수집 후 Bedrock 1회 호출로 최신 전체 스냅샷에 고정 어휘(topics/age/vibe) 태그를 붙입니다. 태그는 주제·무드 행(`힐링`/`도파민`)과 퀴즈 채점에 쓰이며, Bedrock 키가 없어도 홈 피드는 정상 동작하고 태그 기반 행만 생략됩니다.
+- **취향 퀴즈** — 3문항을 문항별 4/3/3 선택지 — 무드(`힐링`/`도파민`/`지식`/`감동`), 시간(`낮`/`심야`/`출퇴근길`), 방식(`몰입`/`가볍게`/`같이 보기`) — 로 받아 태그와 카테고리 가중치로 결정적으로 채점합니다(`POST /api/quiz`, LLM 미호출). 유형명은 시간+무드+방식 어휘 합성(36유형)이며, 맞춤 Top-10 행이 홈 피드 상단에 삽입됩니다.
 - **컬러 테마 10종** — `[data-theme]` CSS 변수 세트(기본 `neon-hunter`)를 톱바의 테마 모달에서 전환하며 localStorage에 저장됩니다.
-- **트렌드 시계열 차트** — 상세 모달의 영상별 순위·조회수 차트(로그/선형 토글)와, 최근 48시간 카테고리별 점유율(shares)·진입/이탈(entered/exited) 추이 하단 패널을 제공합니다.
-- **LLM 브리프 / 트렌드 리포트** — Bedrock(Claude, Bearer 인증)으로 현재 스냅샷 요약(`now`) 또는 전일 대비 비교(`daily`) 브리핑과 48시간 트렌드 리포트를 생성합니다. 결과는 시간 단위로 캐시됩니다.
+- **트렌드 시계열 화면** — 상세 모달의 영상별 순위·조회수 차트(로그/선형 토글), 영상·YouTube Music 차트 시계열 화면, 카테고리별 점유율(shares)·진입/이탈(entered/exited) 추이를 그리는 점유율·리포트 화면을 제공하며, 24시간/일주일/한 달 기간 토글을 지원합니다.
+- **LLM 브리프 / 트렌드 리포트** — Bedrock(Claude, Bearer 인증)으로 현재 스냅샷 요약(`now`) 또는 전일 대비 비교(`daily`) 브리핑과 48시간 트렌드 리포트를 생성합니다. SSE 스트리밍으로 단계별 파이프라인 트레이스와 함께 전달되고 마크다운으로 렌더링되며, 결과는 시간 단위로 캐시됩니다.
+- **PWA·타이포그래피** — 아이폰/아이패드 홈 화면 설치를 지원하고(manifest + 서비스 워커), 나눔스퀘어 웹폰트를 자체 호스팅합니다.
 
 ## 아키텍처
 
@@ -428,6 +446,8 @@ npm run dev
    ```
 5. 새 태스크가 정상(healthy)임을 확인한 뒤에만 발급처에서 이전 키를 폐기합니다.
 
+자세한 절차는 [docs/runbooks/secret-rotation.md](docs/runbooks/secret-rotation.md)를 참고합니다.
+
 ## 프로젝트 구조
 
 ```text
@@ -436,17 +456,19 @@ youtube-trends/
     app/             # 애플리케이션 소스
     tests/           # pytest 스위트 (137개 테스트)
     Dockerfile       # 멀티스테이지 이미지 (빌드 컨텍스트 = 저장소 루트)
-  frontend/          # React 18 + Vite + TypeScript SPA (recharts, react-markdown)
-    src/             # 단일 페이지 Trend Radar 앱 (App.tsx, 컴포넌트, API 클라이언트)
+  frontend/          # React 19 + Vite + TypeScript SPA (recharts, react-markdown, remark-gfm)
+    src/             # Trend Monitor SPA (App.tsx, 컴포넌트, API 클라이언트)
+    public/          # PWA 자산 (manifest.webmanifest, sw.js, icons/)
   infra/             # AWS CDK (Python) — YoutubeTrendsStack
-  scripts/           # deploy.sh, smoke.sh
+  scripts/           # deploy.sh, smoke.sh, setup.sh, install-hooks.sh
+  tests/             # 저장소 레벨 셸 테스트 (hooks, structure, run-all.sh)
   docs/              # 문서
 ```
 
 ## 테스트
 
 ```bash
-# Backend: 92 tests
+# Backend: 137 tests
 cd backend && .venv/bin/pytest tests/ -q
 
 # Frontend gate: type check + build
@@ -462,11 +484,13 @@ cd frontend && npx tsc --noEmit && npm run build
 | 1 | `GET /api/trending?scope=` | Top-30 목록. `scope`는 `all` 또는 카테고리 ID(기본 `all`) | 200 (스냅샷 없으면 `[]`) | 400 유효하지 않은 `scope` |
 | 2 | `GET /api/categories` | 고정 8개 카테고리 목록 | 200 | — |
 | 3 | `GET /api/videos/{video_id}/history?hours=` | 영상별 조회수·순위 히스토리. `hours` 1~720(기본 168) | 200 | 400 범위 밖 `hours`(FastAPI 검증) |
-| 4 | `GET /api/trends/categories?hours=` | 카테고리별 점유율·진입/이탈 시계열. `hours` 2~96(기본 48, DynamoDB 1MB Query 한도 안전 마진) | 200 | 400 범위 밖 `hours` |
-| 5 | `POST /api/brief` `{scope, mode}` | LLM 브리핑. `mode`는 `now`\|`daily` | 200 `{brief, cached}` | 400 잘못된 `scope`/`mode` · 409 스냅샷/기준선 없음 · 502 Bedrock 업스트림 오류 · 503 키 미설정 |
-| 6 | `POST /api/trends/report` `{scope}` | 48시간 트렌드 리포트 | 200 `{report, cached}` | 400 잘못된 `scope` · 409 스냅샷 없음 · 502 Bedrock 업스트림 오류 · 503 키 미설정 |
-| 7 | `GET /api/home` | Trend Radar 홈 피드 — 최신 스냅샷(가능하면 AI 태그 병합)으로 조합한 히어로·인사이트 칩·카드 행 | 200 `{capturedAt, tagged, llmEnabled, insights, hero, rows}` | 409 스냅샷 없음 |
-| 8 | `POST /api/quiz` `{mood, time, style}` | 취향 퀴즈 — 결정적 채점, LLM 미호출 | 200 `{type, items}` | 400 잘못된 본문 · 409 스냅샷 없음 |
+| 4 | `GET /api/charts/{chart_id}/videos/{video_id}/history?hours=` | YouTube Music 차트 곡별 시계열. `hours` 2~720(기본 168) | 200 `{chartId, videoId, points}` | 400 유효하지 않은 `chart_id` / 범위 밖 `hours` |
+| 5 | `GET /api/trends/categories?hours=` | 카테고리별 점유율·진입/이탈 시계열. `hours` 2~720(기본 48). 96 초과는 `step=ceil(hours/96)` 간격으로 다운샘플되고 응답에 `stepHours`가 포함되며, 첫 버킷의 entered/exited는 `null` | 200 | 400 범위 밖 `hours` |
+| 6 | `POST /api/brief` `{scope, mode}` | LLM 브리핑. `mode`는 `now`\|`daily` | 200 `{brief, cached}` | 400 잘못된 `scope`/`mode` · 409 스냅샷/기준선 없음 · 502 Bedrock 업스트림 오류 · 503 키 미설정 |
+| 7 | `GET /api/brief/stream?scope=&mode=` | SSE 스트리밍 브리핑/리포트. `mode`는 `now`\|`daily`\|`trend` — `step` 파이프라인 트레이스 이벤트, `delta` 토큰, 마지막에 `done`/`error` | 200 (SSE) | 스트림 시작 전 오류는 HTTP 400/409/502/503(#6과 동일 계약) |
+| 8 | `POST /api/trends/report` `{scope}` | 48시간 트렌드 리포트 | 200 `{report, cached}` | 400 잘못된 `scope` · 409 스냅샷 없음 · 502 Bedrock 업스트림 오류 · 503 키 미설정 |
+| 9 | `GET /api/home` | 홈 피드 — 최신 스냅샷(가능하면 AI 태그 병합)으로 조합한 히어로·인사이트 칩·채널 랭킹·카드 행 | 200 `{capturedAt, channels, tagged, llmEnabled, insights, hero, rows}` | 409 스냅샷 없음 |
+| 10 | `POST /api/quiz` `{mood, time, style}` | 취향 퀴즈 — 결정적 채점, LLM 미호출 | 200 `{type, items}` | 400 잘못된 본문 · 409 스냅샷 없음 |
 
 이 외에 `GET /healthz`(ALB 헬스체크 전용, 외부 의존성 접근 없이 항상 200 "ok")와, 위 경로에 매칭되지 않는 모든 요청에 대한 SPA 정적 파일 서빙(`GET /*`)이 있습니다.
 
@@ -475,10 +499,10 @@ cd frontend && npx tsc --noEmit && npm run build
 | 코드 | 의미 | 발생 위치 |
 |---|---|---|
 | 200 | 정상 처리 | 모든 엔드포인트 |
-| 400 | 잘못된 요청(유효하지 않은 `scope`/`mode`/본문, 쿼리 파라미터 검증 실패) | 1, 3, 4, 5, 6, 8 |
-| 409 | 표시할 데이터가 아직 없음(최신 스냅샷 없음, `daily` 비교용 기준선 없음) | 5, 6, 7, 8 |
-| 502 | Bedrock 응답 오류(비정상 상태 코드, 파싱 실패) | 5, 6 |
-| 503 | LLM 기능 비활성(`AWS_BEARER_TOKEN_BEDROCK` 미설정) | 5, 6 |
+| 400 | 잘못된 요청(유효하지 않은 `scope`/`mode`/본문, 쿼리 파라미터 검증 실패) | 1, 3, 4, 5, 6, 7, 8, 10 |
+| 409 | 표시할 데이터가 아직 없음(최신 스냅샷 없음, `daily` 비교용 기준선 없음) | 6, 7, 8, 9, 10 |
+| 502 | Bedrock 응답 오류(비정상 상태 코드, 파싱 실패) | 6, 7, 8 |
+| 503 | LLM 기능 비활성(`AWS_BEARER_TOKEN_BEDROCK` 미설정) | 6, 7, 8 |
 
 ## 비용 개요
 

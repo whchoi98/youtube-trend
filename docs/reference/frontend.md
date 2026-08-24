@@ -7,7 +7,7 @@
 ## English
 
 ### 1. Overview
-React 18 + Vite + TypeScript SPA — no router (logo and page title are now "YOUTUBE TREND MONITOR", renamed from TREND RADAR; the layout concept is unchanged): the top bar (logo, top menu, capture time in KST, refresh, theme button) carries a tab-style top menu that switches three views via a single `view` state: "홈" (hero billboard — overall #1 by default or the tile-selected card — plus selected-content trend panel, insight chips, and a topic sidebar beside horizontal strip rows top10 / accel / new / climb / chart (5 YouTube Music charts) / topic / vibe / category / region / spotlight (3 channel rows) with a client-inserted quiz row and a trending-channels avatar strip), "시계열 추이" (video series and YouTube Music series panels), and "점유율 · 리포트" (category share trends plus LLM brief). It consumes the backend `/api/*` contract only; the gate is `npx tsc --noEmit && npm run build` (no test runner).
+React 19 + Vite + TypeScript SPA — no router (logo and page title are now "YOUTUBE TREND MONITOR", renamed from TREND RADAR; the layout concept is unchanged): the top bar (logo, top menu, capture time in KST, refresh, theme button) carries a tab-style top menu that switches three views via a single `view` state: "홈" (hero billboard — overall #1 by default or the tile-selected card — plus selected-content trend panel, insight chips, and a topic sidebar beside horizontal strip rows top10 / accel / new / climb / chart (5 YouTube Music charts) / topic / vibe / category / region / spotlight (3 channel rows) with a client-inserted quiz row and a trending-channels avatar strip), "시계열 추이" (video series and YouTube Music series panels), and "점유율 · 리포트" (category share trends plus LLM brief). It consumes the backend `/api/*` contract only; the gate is `npx tsc --noEmit && npm run build` (no test runner).
 
 ### 2. Components
 | Component | Path | Purpose |
@@ -76,7 +76,7 @@ React 18 + Vite + TypeScript SPA — no router (logo and page title are now "YOU
 ## 한국어
 
 ### 1. 개요
-React 18 + Vite + TypeScript SPA다. 라우터는 없고(로고·페이지 타이틀은 "YOUTUBE TREND MONITOR"로 개명 — 구 TREND RADAR, 레이아웃 콘셉트는 그대로다), 톱바(로고, 상단 메뉴, 수집 시각 KST, 새로고침, 테마 버튼)의 기존 탭 스타일 상단 메뉴가 `view` 상태 하나로 3화면을 전환한다: "홈"(히어로 빌보드 — 기본 전체 1위, 타일 선택 시 그 콘텐츠 — + 선택 콘텐츠 추이 패널 + 인사이트 칩 + 주제 사이드바 옆 가로 스트립 행들 top10/accel/new/climb/chart(YouTube Music 5행)/topic/vibe/category/region/spotlight(채널 3행) + 클라이언트 삽입 퀴즈 행 + 급상승 채널 아바타 스트립), "시계열 추이"(영상 시계열 + YouTube Music 시계열 패널), "점유율 · 리포트"(카테고리 점유율 추이 + AI 브리핑). 백엔드 `/api/*` 계약만 소비하며, 게이트는 `npx tsc --noEmit && npm run build`다(테스트 러너 없음).
+React 19 + Vite + TypeScript SPA다. 라우터는 없고(로고·페이지 타이틀은 "YOUTUBE TREND MONITOR"로 개명 — 구 TREND RADAR, 레이아웃 콘셉트는 그대로다), 톱바(로고, 상단 메뉴, 수집 시각 KST, 새로고침, 테마 버튼)의 기존 탭 스타일 상단 메뉴가 `view` 상태 하나로 3화면을 전환한다: "홈"(히어로 빌보드 — 기본 전체 1위, 타일 선택 시 그 콘텐츠 — + 선택 콘텐츠 추이 패널 + 인사이트 칩 + 주제 사이드바 옆 가로 스트립 행들 top10/accel/new/climb/chart(YouTube Music 5행)/topic/vibe/category/region/spotlight(채널 3행) + 클라이언트 삽입 퀴즈 행 + 급상승 채널 아바타 스트립), "시계열 추이"(영상 시계열 + YouTube Music 시계열 패널), "점유율 · 리포트"(카테고리 점유율 추이 + AI 브리핑). 백엔드 `/api/*` 계약만 소비하며, 게이트는 `npx tsc --noEmit && npm run build`다(테스트 러너 없음).
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |

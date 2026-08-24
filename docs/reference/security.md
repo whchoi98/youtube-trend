@@ -22,6 +22,7 @@ Security spans three areas: secret supply (single `.env` source pushed to Secret
 
 ### 3. Key Decisions
 - Secret values must never be written to any file or output; `scripts/deploy.sh` is the only push path (`youtube-trends/app` in Secrets Manager) and the CDK template holds a name reference only.
+- The `httpx` logger is raised to WARNING (`backend/app/main.py`): at INFO it logs each request's full URL, and the YouTube API key travels in the query string — so key material was leaking into logs until commit 6297da0 blocked it. Same rule as above: secrets never reach any log.
 - Bedrock uses Bearer auth exclusively — no SigV4/IAM policy is granted, because the org SCP denies InvokeModel in this region and the key is issued outside the org.
 - Two-layer origin defense: the prefix list also covers other customers' CloudFront distributions, so the `X-Origin-Verify` shared header is the second, mandatory check.
 - The container runs as non-root user `app` (see `backend/Dockerfile`).
@@ -33,6 +34,7 @@ Security spans three areas: secret supply (single `.env` source pushed to Secret
 - `backend/app/main.py` — `realpath`-based traversal guard in the SPA route
 - `backend/app/llm/prompts.py` — `clean_text` and line-format laundering
 - `backend/app/llm/bedrock.py`, `backend/app/collector/youtube.py` — log-only error bodies
+- `backend/app/main.py` — `httpx` logger at WARNING (blocks API-key leakage via full request URLs)
 
 ### 5. Cross-references
 - Related modules: `scripts/`, `infra/stacks/`, `backend/app/llm/`
@@ -59,6 +61,7 @@ Security spans three areas: secret supply (single `.env` source pushed to Secret
 
 ### 3. 주요 결정
 - 시크릿 값은 어떤 파일·출력에도 기록하지 않는다. push 경로는 `scripts/deploy.sh` 하나뿐이고(Secrets Manager `youtube-trends/app`), CDK 템플릿은 이름 참조만 갖는다.
+- `httpx` 로거는 WARNING으로 격상한다(`backend/app/main.py`): INFO는 요청 URL 전체를 남기는데 YouTube API 키가 쿼리스트링에 실려 로그로 유출되고 있었다 — 커밋 6297da0이 차단했다. 위와 같은 규칙이다: 시크릿은 어떤 로그에도 남기지 않는다.
 - Bedrock은 Bearer 인증 전용이다 — 조직 SCP가 이 리전의 InvokeModel을 거부하고 키가 조직 밖에서 발급되므로 SigV4/IAM 정책을 부여하지 않는다.
 - 오리진 2중 방어: prefix list는 타 고객의 CloudFront도 포함하므로 `X-Origin-Verify` 공유 헤더가 필수적인 2차 검증이다.
 - 컨테이너는 non-root 사용자 `app`으로 실행한다(`backend/Dockerfile` 참조).
@@ -70,6 +73,7 @@ Security spans three areas: secret supply (single `.env` source pushed to Secret
 - `backend/app/main.py` — SPA 라우트의 `realpath` 기반 traversal 가드
 - `backend/app/llm/prompts.py` — `clean_text`와 목록 형식 세탁
 - `backend/app/llm/bedrock.py`, `backend/app/collector/youtube.py` — 오류 본문 로그 격리
+- `backend/app/main.py` — `httpx` 로거 WARNING(요청 URL 전체 로그를 통한 API 키 유출 차단)
 
 ### 5. 상호 참조
 - 관련 모듈: `scripts/`, `infra/stacks/`, `backend/app/llm/`
@@ -77,4 +81,4 @@ Security spans three areas: secret supply (single `.env` source pushed to Secret
 - 관련 런북: 아직 없음
 - 관련 레이어: [iac.md](iac.md), [infrastructure.md](infrastructure.md), [agent-llm.md](agent-llm.md)
 
-Last updated: 2026-08-04
+Last updated: 2026-08-18
