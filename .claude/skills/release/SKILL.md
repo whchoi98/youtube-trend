@@ -42,10 +42,10 @@ CHANGELOG.md는 Keep a Changelog 형식이며 **영어/한국어 이중 언어**
 - 각 항목에 관련 커밋 또는 PR 참조를 포함한다
 
 ### 4. 릴리스 생성
-- 버전 기록 위치 갱신 (해당 파일이 있는 경우): `frontend/package.json`, `backend/pyproject.toml`
+- 버전 기록 위치 갱신 — CLAUDE.md "Version strings" 절의 목록 전부: `backend/app/main.py`의 `APP_VERSION`(/openapi.json에 노출되는 런타임 버전 — 배포해야 반영된다), `frontend/package.json`, README 배지, CHANGELOG 링크 푸터
 - 릴리스 커밋 후 태그: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`
 - 릴리스 노트 생성 (CHANGELOG 해당 절 기반, 영/한 병기)
-- 원격이 미설정 상태다 — push가 필요하면 사용자에게 원격 설정을 확인한다. 링크 표기가 필요하면 `https://github.com/whchoi98/youtube-trends`를 가정한다
+- 원격은 `origin = https://github.com/whchoi98/youtube-trend.git`(main)이다. 태그는 `git push origin vX.Y.Z`로 올리고, 릴리스 노트는 `gh release create vX.Y.Z --notes-file <파일>`로 게시한다(gh 인증 whchoi98). CHANGELOG 링크 푸터도 이 저장소 이름을 쓴다
 
 ### 5. 요약
 - 버전 변화 (이전 → 신규)와 근거 (MAJOR/MINOR/PATCH 판정 이유)

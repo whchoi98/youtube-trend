@@ -37,6 +37,11 @@ def _build_llm(settings):
     return BedrockClient(settings.bedrock_token)
 
 
+# 릴리스 버전 — /openapi.json의 info.version으로 노출된다. 릴리스 시 CHANGELOG·
+# frontend/package.json·README 배지와 함께 올린다(CLAUDE.md "Version strings" 참고).
+APP_VERSION = "1.0.0"
+
+
 def create_app(settings: Settings, store=None, yt=None, llm=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -87,7 +92,7 @@ def create_app(settings: Settings, store=None, yt=None, llm=None) -> FastAPI:
             app.state.scheduler.shutdown(wait=False)
             log.info("scheduler stopped")
 
-    app = FastAPI(title="youtube-trends", lifespan=lifespan)
+    app = FastAPI(title="youtube-trends", version=APP_VERSION, lifespan=lifespan)
     app.state.settings = settings
     app.state.store = store
     app.state.yt = yt

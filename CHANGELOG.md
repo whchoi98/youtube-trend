@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-09-07
+
+First stable release. Everything below shipped after 0.1.0 (2026-08-04) and is live at https://d2y73ug3aaah05.cloudfront.net: the Netflix-style trend monitor home with hero, strips, sidebar topics, YouTube Music charts, country rankings and channel spotlights; AI tagging, quiz and streamed LLM briefings; period-pinned time series; PWA install; and the premium shell (hash-URL state, search, bookmarks, resilience fixes) verified by adversarial review.
+
 ### Added
 - Add Trend Radar single-page home: hero for the current #1 video (maxres backdrop, chart tenure), horizontally scrolling strips (Top-10 with big rank numerals, accelerating-now, per-category), computed insight chips, and 60-second auto refresh
 - Add `GET /api/home` server-side composition endpoint (hero, insights, rows, tag join) and `POST /api/quiz` deterministic taste-quiz recommendations
@@ -87,8 +91,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep secret values out of process argv and command output during deployment
 - Restrict ALB ingress to the CloudFront origin-facing managed prefix list and verify a fixed `X-Origin-Verify` header as a second layer
 
-[Unreleased]: https://github.com/whchoi98/youtube-trends/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/whchoi98/youtube-trends/releases/tag/v0.1.0
+[Unreleased]: https://github.com/whchoi98/youtube-trend/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/whchoi98/youtube-trend/compare/v0.1.0...v1.0.0
+[0.1.0]: https://github.com/whchoi98/youtube-trend/releases/tag/v0.1.0
 
 ---
 
@@ -101,6 +106,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html)을 따릅니다.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-09-07
+
+첫 안정 릴리스입니다. 아래 항목은 0.1.0(2026-08-04) 이후 추가되어 https://d2y73ug3aaah05.cloudfront.net 에 배포된 내용입니다: 히어로·스트립·사이드바 주제·YouTube Music 차트·국가별 랭킹·채널 스포트라이트를 갖춘 넷플릭스형 트렌드 모니터 홈, AI 태깅·취향 퀴즈·스트리밍 LLM 브리핑, 기간 고정 시계열, PWA 설치, 그리고 적대적 리뷰로 검증한 상용 수준 셸(해시 URL 상태·검색·관심 영상·복원력 보강)입니다.
 
 ### Added
 - Trend Radar 단일 페이지 홈 추가: 현재 1위 영상 히어로(maxres 배경, 차트인 시간), 가로 스크롤 스트립(큰 순위 숫자 Top-10, 지금 가속 중, 분야별), 계산형 인사이트 칩, 60초 자동 새로고침
@@ -174,5 +183,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 배포 과정에서 시크릿 값이 프로세스 argv와 명령 출력에 노출되지 않도록 처리
 - ALB 인바운드를 CloudFront origin-facing 관리형 prefix list로 제한하고 2차 방어로 고정 `X-Origin-Verify` 헤더 검증 적용
 
-[Unreleased]: https://github.com/whchoi98/youtube-trends/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/whchoi98/youtube-trends/releases/tag/v0.1.0
+[Unreleased]: https://github.com/whchoi98/youtube-trend/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/whchoi98/youtube-trend/compare/v0.1.0...v1.0.0
+[0.1.0]: https://github.com/whchoi98/youtube-trend/releases/tag/v0.1.0

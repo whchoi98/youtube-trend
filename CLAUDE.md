@@ -92,6 +92,16 @@ docs/               - architecture.md, api-reference.md, onboarding.md,
 - 서브 화면 패널·모달·선택 추이 차트는 `React.lazy()` 코드 분할을 유지한다 — recharts·react-markdown이 홈 첫 로드 번들에 들어가면 안 된다. `react-is`는 recharts의 peer dependency라 `frontend/package.json` dependencies에 명시적으로 유지한다.
 - 문서 문체: 내부 문서는 한국어 평서형(-다), README/CHANGELOG는 영/한 이중 언어(한국어 절은 경어체), 이모지 금지, 코드 블록에 언어 태그, 날짜는 ISO 8601.
 
+## Version strings
+
+릴리스(`/release`) 때 함께 올려야 하는 버전 문자열 위치다. 현재 1.0.0.
+
+- `backend/app/main.py` — `APP_VERSION` (FastAPI `version=` → `/openapi.json`의 `info.version`; 런타임에 보이는 유일한 버전이라 배포해야 반영된다)
+- `frontend/package.json` — `"version"`
+- `README.md` — `Version-X.Y.Z` 배지
+- `CHANGELOG.md` — 절 제목과 하단 compare/tag 링크(저장소 `whchoi98/youtube-trend`)
+- git 태그 `vX.Y.Z`(annotated) + GitHub Release
+
 ---
 
 ## Auto-Sync Rules
