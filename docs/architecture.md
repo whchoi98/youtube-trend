@@ -115,7 +115,7 @@ flowchart LR
 | `AppSecret` | Secrets Manager reference | `from_secret_name_v2` — values pushed by `scripts/deploy.sh`, never in the template |
 
 ### Deployed Resources
-- SiteUrl: `https://d2y73ug3aaah05.cloudfront.net` (deployed 2026-08-04; account-bound — changes on redeploy)
+- SiteUrl: `https://d2y73ug3aaah05.cloudfront.net` (first deployed 2026-08-04, redeployed 2026-09-07 with the premium UX shell; account-bound — changes only if the stack is recreated)
 - Stack outputs: `SiteUrl`, `AlbDns`, `TableName`, `ServiceName`
 
 ## Key Design Decisions
@@ -248,7 +248,7 @@ flowchart LR
 | `AppSecret` | Secrets Manager 참조 | `from_secret_name_v2` — 값은 `scripts/deploy.sh`가 push하며 템플릿에는 없음 |
 
 ### 배포된 리소스
-- SiteUrl: `https://d2y73ug3aaah05.cloudfront.net` (2026-08-04 배포, 계정 종속 — 재배포 시 변동)
+- SiteUrl: `https://d2y73ug3aaah05.cloudfront.net` (2026-08-04 최초 배포, 2026-09-07 상용 수준 보강판 재배포 — 계정 종속, 스택 재생성 시에만 변동)
 - 스택 출력: `SiteUrl`, `AlbDns`, `TableName`, `ServiceName`
 
 ## 핵심 설계 결정
