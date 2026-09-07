@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import type { HomeCard } from '../types'
-import { formatCount } from '../format'
+import { formatCount, formatRelative } from '../format'
 
 const WIDTH = 340
 
@@ -17,6 +17,7 @@ export function PreviewCard({ card, anchor }: { card: HomeCard; anchor: DOMRect 
 
   const vph = card.viewsPerHour !== null && card.viewsPerHour > 0
     ? ` · +${formatCount(card.viewsPerHour)}/시` : ''
+  const uploaded = formatRelative(card.publishedAt)
   const comment = card.tags?.comment
   const chips = card.tags
     ? [...card.tags.topics, card.tags.age, card.tags.vibe].filter((v): v is string => Boolean(v))
@@ -28,7 +29,11 @@ export function PreviewCard({ card, anchor }: { card: HomeCard; anchor: DOMRect 
       <div className="pv-body">
         <div className="pv-title">{card.title}</div>
         <div className="pv-meta">
-          {card.channel} · {card.category} · 조회 {formatCount(card.views)}{vph} · 좋아요 {formatCount(card.likes)}
+          {card.channel}
+          {card.category && ` · ${card.category}`}
+          {uploaded && ` · ${uploaded} 업로드`}
+          {card.views > 0 && ` · 조회 ${formatCount(card.views)}${vph}`}
+          {card.likes > 0 && ` · 좋아요 ${formatCount(card.likes)}`}
         </div>
         {card.description && <p className="pv-desc">{card.description}</p>}
         {comment && (

@@ -12,5 +12,21 @@
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "시계열 추이",
+      "short_name": "시계열",
+      "description": "영상·YouTube Music 차트 시계열",
+      "url": "/#/series",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "점유율 · 리포트",
+      "short_name": "리포트",
+      "description": "카테고리 점유율 추이와 AI 브리핑",
+      "url": "/#/trends",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

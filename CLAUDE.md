@@ -2,14 +2,14 @@
 
 ## Overview
 
-YouTube Trends — YouTube KR 급상승 동영상을 수집·분석하는 서비스다. 넷플릭스형 홈(히어로 빌보드·가로 스트립 행·인사이트 칩·테마 10종·좌측 사이드바 주제 TOP 20 뷰), 전체 Top30/분야별 Top20(8개 카테고리), 조회수 급증 행, 국가별 랭킹(미·일·영·인 Top20), YouTube Music 공식 차트 5종, 지금 뜨는 채널 랭킹(구독자·총조회 결합), 채널 스포트라이트(AWS·Anthropic·OpenAI, 맨 하단), 오늘 첫 진입·순위 역주행 행, AI 태깅 기반 주제·무드 행, 취향 퀴즈 추천, 추이 분석(영상·YouTube Music 차트 시계열, 카테고리 점유율), LLM 브리핑/추이 리포트(SSE 스트리밍 + 마크다운 렌더)를 제공한다. 아이폰/아이패드 홈 화면 설치형 PWA(매니페스트 + 보수적 서비스 워커)를 지원한다.
+YouTube Trends — YouTube KR 급상승 동영상을 수집·분석하는 서비스다. 넷플릭스형 홈(히어로 빌보드·가로 스트립 행·인사이트 칩·테마 10종·좌측 사이드바 주제 TOP 20 뷰), 전체 Top30/분야별 Top20(8개 카테고리), 조회수 급증 행, 국가별 랭킹(미·일·영·인 Top20), YouTube Music 공식 차트 5종, 지금 뜨는 채널 랭킹(구독자·총조회 결합), 채널 스포트라이트(AWS·Anthropic·OpenAI, 맨 하단), 오늘 첫 진입·순위 역주행 행, AI 태깅 기반 주제·무드 행, 취향 퀴즈 추천, 추이 분석(영상·YouTube Music 차트 시계열, 카테고리 점유율), LLM 브리핑/추이 리포트(SSE 스트리밍 + 마크다운 렌더)를 제공한다. 화면·주제·선택 영상은 해시 URL(`#/series`, `#/topic/<rowKey>`, `?v=<videoId>[&m=1][&c=<chartId>]`)에 실려 뒤로가기·새로고침·링크 공유가 동작하고, 전역 검색(초성 지원)·관심 영상(북마크)·지난 방문 이후 새로 뜬 영상 행·공유(Web Share/클립보드)·토스트·오프라인 배너·오류 경계·스켈레톤 로딩·분야 분포 바·TOP 10 순위 스파크라인을 갖추며, 서브 화면·모달은 코드 분할로 지연 로드한다. 아이폰/아이패드 홈 화면 설치형 PWA(매니페스트 + 보수적 서비스 워커)를 지원한다.
 
 라이브: https://d2y73ug3aaah05.cloudfront.net (2026-08-04 배포, 계정 종속 — 재배포 시 URL 변동)
 
 ## Tech Stack
 
-- Backend: Python 3.12 + FastAPI (`backend/` — pytest 137개, venv는 `backend/.venv`)
-- Frontend: React 19 + Vite + TypeScript (`frontend/` — recharts, react-markdown + remark-gfm, PWA)
+- Backend: Python 3.12 + FastAPI (`backend/` — pytest 143개, venv는 `backend/.venv`)
+- Frontend: React 19 + Vite + TypeScript (`frontend/` — recharts, react-markdown + remark-gfm, PWA, vitest 단위 테스트 54개)
 - IaC: AWS CDK Python (`infra/` — 스택 `YoutubeTrendsStack`, VPC existing/new 2모드)
 - Container: Docker 멀티스테이지 (`backend/Dockerfile`, 빌드 컨텍스트 = 저장소 루트)
 - Data: DynamoDB 단일 테이블 (pk/sk, TTL 30일)
@@ -31,13 +31,22 @@ backend/            - FastAPI 앱 + 테스트
   app/charts.py     - YouTube Music 공식 차트 5종 정의(재생목록 id·제목)
   app/spotlights.py - 채널 스포트라이트 3종 정의(AWS·Anthropic·OpenAI 핸들·제목)
   app/tagging.py    - 수집 후 AI 태깅 파이프라인 (버킷당 Bedrock 1콜, 멱등)
-  tests/            - pytest 137개 (moto 기반)
+  tests/            - pytest 143개 (moto 기반)
 frontend/           - React SPA (로고 YOUTUBE TREND MONITOR — 상단 메뉴 3화면:
-                      홈 / 시계열 추이 / 점유율·리포트)
-  src/components/   - Hero(선택 빌보드), Row(타일/순위 칩/배지), Sidebar(주제 TOP 20),
-                      PreviewCard(hover 팝오버), QuizModal, ThemeModal, SelectedTrend,
-                      VideoSeriesPanel, ChartSeriesPanel, HistoryCharts, PeriodToggle,
-                      ChannelStrip, TrendsPanel, BriefPanel, InsightChips, Modal
+                      홈 / 시계열 추이 / 점유율·리포트, 해시 URL 상태)
+  src/components/   - Hero(선택 빌보드·관심/공유), Row(타일/순위 칩/배지/스파크라인/지연 렌더),
+                      Sidebar(주제 TOP 20), PreviewCard(hover 팝오버), SearchModal, ShortcutsModal,
+                      QuizModal, ThemeModal, SelectedTrend, VideoSeriesPanel, ChartSeriesPanel,
+                      HistoryCharts, PeriodToggle, ChannelStrip, TrendsPanel, BriefPanel,
+                      InsightChips, CategoryBar, Sparkline, Skeleton, ToastProvider,
+                      ErrorBoundary, BackToTop, Icons, Modal
+  src/router.ts     - 해시 URL 상태 (parseHash/buildHash/useRoute)
+  src/search.ts     - 전역 검색 색인·점수 (초성 검색)
+  src/bookmarks.ts  - 관심 영상 localStorage 저장소 (yt-bookmarks)
+  src/lastVisit.ts  - 지난 방문 기준 집합 (yt-seen, 2세대)
+  src/share.ts      - Web Share → 클립보드 폴백
+  src/useShortcuts.ts / useOnline.ts / toastContext.ts - 단축키·온라인 상태·토스트 컨텍스트
+  src/*.test.ts     - vitest 단위 테스트 (router, search, format, lastVisit, bookmarks)
   src/api.ts        - 단일 API 클라이언트
   src/themes.ts     - 테마 10종 정의 (CSS 변수 세트는 styles.css와 동기)
   public/           - PWA 자산 (manifest.webmanifest, sw.js, icons/)
@@ -50,15 +59,15 @@ docs/               - architecture.md, api-reference.md, onboarding.md,
 
 ## Key Commands
 
-- 백엔드 테스트: `cd backend && .venv/bin/pytest tests/ -q` (137개)
-- 프론트 게이트: `cd frontend && npx tsc --noEmit && npm run build` (린트: `npm run lint` — oxlint)
+- 백엔드 테스트: `cd backend && .venv/bin/pytest tests/ -q` (143개)
+- 프론트 게이트: `cd frontend && npx tsc --noEmit && npm run test && npm run build` (단위 테스트: vitest 54개, 린트: `npm run lint` — oxlint)
 - 배포: `./scripts/deploy.sh`
 - 스모크: `./scripts/smoke.sh <SiteUrl>`
 - CDK synth: `cd infra && npx aws-cdk@2 synth` (시스템 cdk는 버전 비호환 — 반드시 `npx aws-cdk@2` 사용)
 
 ## API Surface
 
-- `GET /api/home` — 홈 조합: 히어로(1위+차트인 시간)·인사이트 칩·채널 랭킹(channels)·행 구성(top10/accel/new/climb/chart×5/topic/vibe/category/region/spotlight)·태그 병합. 프로세스 내 30초 캐시(프론트 60초 폴링과 정합)
+- `GET /api/home` — 홈 조합: 히어로(1위+차트인 시간)·인사이트 칩·분야 분포(`categoryShares` — 8분야 정의 순서 + 기타)·채널 랭킹(channels)·행 구성(top10/accel/new/climb/chart×5/topic/vibe/category/region/spotlight)·태그 병합. top10 행 상위 10개 카드에 `rankHistory`(최근 6h 순위 시계열, 기록 없으면 빈 배열, 조회 실패 카드는 키 생략). 프로세스 내 30초 캐시(프론트 60초 폴링과 정합)
 - `GET /api/charts/{chartId}/videos/{videoId}/history?hours` — YouTube Music 차트 곡 시계열 (hours 2~720 — 수집 시 적재하는 곡별 소형 포인트 조회)
 - `POST /api/quiz {mood, time, style}` — 취향 퀴즈(4×3×3 선택지, 36유형 합성명) → 유형명 + 맞춤 추천 카드 (결정적, LLM 미호출)
 - `GET /api/trending?scope=all|{catId}` — 전체 Top30 / 카테고리 Top10
@@ -78,6 +87,9 @@ docs/               - architecture.md, api-reference.md, onboarding.md,
 - 시크릿은 `.env` 단일 공급이다: `YT_API_KEY`(필수), `AWS_BEARER_TOKEN_BEDROCK`(선택 — 없으면 LLM 엔드포인트만 503), `ORIGIN_VERIFY_TOKEN`(고정 권장), `VPC_MODE`/`VPC_NAME`/`APP_SECRET_NAME`. `deploy.sh`가 Secrets Manager(`youtube-trends/app`)로 push 하고 스택은 이름 참조만 한다. 시크릿 값은 어떤 파일·로그·출력에도 기록하지 않는다.
 - Bedrock 호출은 Bearer 토큰 인증 전용이다. SigV4/IAM 인증 코드를 추가하지 않는다.
 - 스냅샷 범위 조회(`/api/trends/categories`)는 96h까지 전 버킷 Query(1MB 한도 내), 97~720h는 step=ceil(hours/96) 간격 GetItem 다운샘플이다(`store.snapshots_sampled`, 응답에 `stepHours`). 영상·차트 시계열은 곡/영상별 소형 아이템이라 hours 상한 720을 그대로 Query 한다.
+- 프론트 화면 상태의 단일 원천은 해시 URL이다(`frontend/src/router.ts`): 화면(view)·사이드바 주제(focus)·선택 영상(video/music/chart — `c=<chartId>`는 YouTube Music 차트 곡의 차트 시계열 표시용)은 route에서 파생하고, 사용자 동작은 `navigate`(히스토리 push), 데이터 회전에 따른 정정은 `replace`로 반영한다. 별도 라우터 라이브러리를 추가하지 않는다(ADR-003).
+- 클라이언트 개인화는 localStorage 한정이다(`yt-theme`, `yt-bookmarks`, `yt-seen`). 모든 저장소 접근은 try/catch로 감싸 프라이빗 모드·저장 불가 환경에서도 앱이 동작한다. 서버 계정·동기화는 도입하지 않는다.
+- 서브 화면 패널·모달·선택 추이 차트는 `React.lazy()` 코드 분할을 유지한다 — recharts·react-markdown이 홈 첫 로드 번들에 들어가면 안 된다. `react-is`는 recharts의 peer dependency라 `frontend/package.json` dependencies에 명시적으로 유지한다.
 - 문서 문체: 내부 문서는 한국어 평서형(-다), README/CHANGELOG는 영/한 이중 언어(한국어 절은 경어체), 이모지 금지, 코드 블록에 언어 태그, 날짜는 ISO 8601.
 
 ---

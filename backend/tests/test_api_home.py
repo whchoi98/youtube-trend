@@ -257,3 +257,101 @@ def test_home_new_and_climb_rows(table):
     # 역주행: b(+6) > a(+4), 하락한 c는 제외
     assert [c["videoId"] for c in rows["climb"]["items"]] == ["video-b", "video-a"]
     assert rows["climb"]["title"] == "순위 역주행"
+
+
+# ---------- 분야 분포(categoryShares) ----------
+
+def test_home_category_shares_follow_category_order_with_zeros(table):
+    """8분야 정의 순서 그대로 8개 항목 — 등장하지 않은 분야도 count 0으로 실린다.
+    순서가 곧 프론트 색 슬롯이므로 생략·재정렬하지 않는다."""
+    NOW = _now()
+    client, store = make_client(table)
+    store.put_snapshot("all", NOW, [
+        card("video-a", 1, category_id="10"), card("video-b", 2, category_id="10"),
+        card("video-c", 3, category_id="20", category="게임")])
+    shares = client.get("/api/home").json()["categoryShares"]
+    assert [s["id"] for s in shares] == ["10", "20", "24", "25", "17", "1", "28", "23"]
+    assert shares[0] == {"id": "10", "name": "음악", "count": 2}
+    assert shares[1] == {"id": "20", "name": "게임", "count": 1}
+    assert all(s["count"] == 0 for s in shares[2:])
+    assert sum(s["count"] for s in shares) == 3
+
+
+def test_home_category_shares_append_other_only_when_present(table):
+    """8분야 밖 categoryId(예: 22 인물/블로그)는 '기타' 한 항목으로 맨 뒤에 합산된다."""
+    NOW = _now()
+    client, store = make_client(table)
+    store.put_snapshot("all", NOW, [
+        card("video-a", 1, category_id="10"),
+        card("video-b", 2, category_id="22", category="인물/블로그"),
+        card("video-c", 3, category_id="22", category="인물/블로그")])
+    shares = client.get("/api/home").json()["categoryShares"]
+    assert len(shares) == 9
+    assert shares[-1] == {"id": "", "name": "기타", "count": 2}
+
+
+# ---------- 순위 스파크라인(rankHistory) ----------
+
+def _put_point(store, video_id, ts, rank):
+    store.put_video_points(ts.strftime("%Y-%m-%dT%H"), ts,
+                           [{"videoId": video_id, "rank": rank, "views": 10}])
+
+
+def test_home_top10_carries_recent_rank_history(table):
+    """top10 행 앞 10개 카드에만 최근 6시간 순위 시계열이 붙는다(시간 오름차순).
+    기록 없는 카드는 빈 배열(실측 없음), 11번째 이후·다른 행 카드에는 키 자체가 없다."""
+    NOW = _now()
+    client, store = make_client(table)
+    cards = [card(f"video-{i:02d}", i) for i in range(1, 13)]
+    store.put_snapshot("all", NOW, cards)
+    store.put_snapshot("10", NOW, [card("video-01", 1)])
+    for off, rank in ((2, 5), (1, 3), (0, 1)):
+        _put_point(store, "video-01", NOW - timedelta(hours=off), rank)
+    # 6시간 창 밖의 포인트는 제외된다
+    _put_point(store, "video-01", NOW - timedelta(hours=8), 20)
+
+    body = client.get("/api/home").json()
+    rows = {r["kind"]: r for r in body["rows"]}
+    top = rows["top10"]["items"]
+
+    hist = top[0]["rankHistory"]
+    assert [p["rank"] for p in hist] == [5, 3, 1]
+    assert [p["ts"] for p in hist] == sorted(p["ts"] for p in hist)
+    assert all(set(p) == {"ts", "rank"} for p in hist)
+    assert top[1]["rankHistory"] == []
+    assert all("rankHistory" in c for c in top[:10])
+    assert all("rankHistory" not in c for c in top[10:])
+    # 같은 카드 dict가 분야 행에도 실리지만 스파크라인은 top10 행에만 붙는다
+    assert "rankHistory" not in rows["category"]["items"][0]
+
+
+class _FlakyHistoryStore(TrendStore):
+    """특정 영상의 시계열 Query만 실패하는 스토어 — DynamoDB 스로틀·부분 장애 모사."""
+
+    def __init__(self, table, failing_ids):
+        super().__init__(table)
+        self.failing_ids = set(failing_ids)
+
+    def video_history(self, video_id, since, until):
+        if video_id in self.failing_ids:
+            raise RuntimeError("ProvisionedThroughputExceededException")
+        return super().video_history(video_id, since, until)
+
+
+def test_home_rank_history_query_failure_is_isolated(table):
+    """스파크라인 Query 한 건이 실패해도 홈은 200으로 내려간다 — 실패한 카드만
+    rankHistory 키가 빠지고(빈 배열 = '기록 없음' 과 구분), 나머지 카드는 정상이다."""
+    NOW = _now()
+    settings = Settings(table_name="t", yt_api_key="x", bedrock_token="", collect_enabled=False)
+    store = _FlakyHistoryStore(table, failing_ids={"video-02"})
+    client = TestClient(create_app(settings, store=store, yt=object()))
+    store.put_snapshot("all", NOW, [card(f"video-{i:02d}", i) for i in range(1, 4)])
+    _put_point(store, "video-01", NOW, 1)
+    _put_point(store, "video-02", NOW, 2)
+
+    res = client.get("/api/home")
+    assert res.status_code == 200
+    top = {c["videoId"]: c for c in res.json()["rows"][0]["items"]}
+    assert [p["rank"] for p in top["video-01"]["rankHistory"]] == [1]
+    assert "rankHistory" not in top["video-02"]
+    assert top["video-03"]["rankHistory"] == []

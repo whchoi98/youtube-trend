@@ -11,7 +11,7 @@ YouTube 급상승 데이터의 수집·저장·파생·집계·홈 조합·AI �
 - `app/derive.py` — 스냅샷 간 파생 지표 계산
 - `app/aggregate.py` — 카테고리 점유율 등 집계 (첫 버킷 entered/exited는 null)
 - `app/categories.py` / `app/regions.py` / `app/charts.py` / `app/spotlights.py` — 고정 정의: 8분야, 국가 4종, YouTube Music 차트 5종, 채널 스포트라이트 3종
-- `app/home.py` — 홈 행 구성·인사이트 칩·퀴즈 추천 (순수 함수, I/O 없음)
+- `app/home.py` — 홈 행 구성·인사이트 칩·분야 분포(`build_category_shares` — 8분야 정의 순서 + 기타)·퀴즈 추천 (순수 함수, I/O 없음). top10 행 앞 10개 카드의 `rankHistory`(최근 6h 순위)는 `api/home.py`의 `_attach_rank_history`가 붙인다(카드별 Query 실패는 격리 — 그 카드만 키를 생략하고 `[]`=기록 없음과 구분한다)
 - `app/tagging.py` — 수집 후 AI 태깅 파이프라인. 최신 ALL 스냅샷 버킷 단위로 멱등하며, LLM 미설정·실패 시 조용히 스킵한다(태그는 부가 정보)
 
 ## Key Files
@@ -23,7 +23,7 @@ YouTube 급상승 데이터의 수집·저장·파생·집계·홈 조합·AI �
 
 ## Rules
 
-- 테스트 규율: pytest + moto(DynamoDB 모킹)다. 실행은 `cd backend && .venv/bin/pytest tests/ -q`, 137개 전부 green을 유지한다. 외부 네트워크(YouTube/Bedrock 실호출)에 의존하는 테스트를 추가하지 않는다.
+- 테스트 규율: pytest + moto(DynamoDB 모킹)다. 실행은 `cd backend && .venv/bin/pytest tests/ -q`, 143개 전부 green을 유지한다. 외부 네트워크(YouTube/Bedrock 실호출)에 의존하는 테스트를 추가하지 않는다.
 - 의존성 주입은 `create_app` 시임을 통해서만 한다. 모듈 전역을 몽키패치하는 테스트를 새로 만들지 않는다.
 - 스냅샷 키 규칙은 `app/store/keys.py` 단일 정의다. 라우터·수집기·테스트 어디서도 pk/sk 문자열을 직접 조립하지 않는다. 키 포맷 변경 시 `tests/test_keys.py`부터 갱신한다.
 - 오류 계약: 모든 오류 응답은 `{"error": "<한국어 메시지>"}` + 4xx/5xx다. FastAPI 기본 detail 포맷을 노출하지 않는다.

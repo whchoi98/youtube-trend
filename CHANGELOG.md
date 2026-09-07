@@ -42,10 +42,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add a 24h / 1-week / 1-month period toggle to both time-series panels; chart series now read per-song points written at collection time (CVID# items), raising the chart history window from 72h to 720h with far cheaper queries
 - Embed the NanumSquare webfont (self-hosted woff2, weights 400/700/800, font-display swap) for better Korean readability
 
-- Add PWA support for iPhone/iPad home-screen install: web app manifest, generated app icons (180/192/512 incl. maskable), apple-touch meta tags, safe-area insets for the notch, and a conservative service worker (hashed assets cache-first, navigations network-first, API never cached); sw.js and the manifest are served with no-cache so updates roll out immediately
+- Add PWA support for iPhone/iPad home-screen install: web app manifest, generated app icons (180/192/512 incl. maskable), apple-touch meta tags, safe-area insets for the notch, and a conservative service worker (hashed assets cache-first, navigations network-first, API never cached); sw.js and the manifest are served with no-cache so updates roll out immediately; the manifest declares two app shortcuts (`/#/series`, `/#/trends`) for launcher long-press menus
 - Add week/month ranges to the category-share panel: `GET /api/trends/categories` now accepts hours up to 720 — ranges beyond 96h are read as step-sampled GetItems (`step = ceil(hours/96)`, newest bucket anchored, constant read cost) with the sample interval reported as `stepHours` and shown as a caption
 
+- Add hash-URL state for the whole SPA: `#/`, `#/series`, `#/trends`, `#/topic/<rowKey>` and `?v=<videoId>[&m=1][&c=<chartId>]` (hero selection; `c` marks a song picked from a YouTube Music chart so its chart time series is shown) — back/forward, reload and shared links now restore the screen, topic and selection without a router library or any server-side change (ADR-003)
+- Add a global search modal (`/`, `⌘K`/`Ctrl+K`) that searches every card on the home screen client-side by title, channel, category and tag — including Korean initial-consonant (초성) queries — with keyboard navigation; picking a result opens it in the hero
+- Add bookmarks ("내 관심 영상", localStorage, max 50) with a hero toggle and a home row that flags videos that have since left the chart, plus a "since your last visit" row and toast listing newly charted videos (two-generation visit memory so a refresh does not erase it)
+- Add share from the hero (Web Share API with clipboard fallback) producing a deep link into the app; add a toast system (aria-live), an offline banner with automatic re-poll on reconnect, per-area error boundaries, a back-to-top button and keyboard shortcuts with a help modal (`?`)
+- Add a Top30 category-distribution bar under the insight chips (`GET /api/home` now returns `categoryShares`; a segment opens that category's TOP 20) and 6-hour rank sparklines on the TOP 10 tiles (`rankHistory` on the first 10 top10 cards)
+- Add skeleton loading (hero, chips, sidebar, rows, lazy panels), a hero fade/slow-zoom transition (disabled under reduced motion), upload-age chips ("N시간 전") on tiles, popover and hero, and a next-collection countdown / stale-data warning in the top bar
+- Add vitest unit tests for the pure frontend modules (router, search, format, last-visit, bookmarks); the frontend gate — and `scripts/deploy.sh` — is now `tsc && npm run test && npm run build`
+- Harden the new shell: per-area error boundaries now actually hold their fallback (a `resetKey` boundary used to clear the error before the retry render and blank the whole app), chunk-load failures after a redeploy offer a reload instead of a dead retry, modal chunk failures close the modal with a toast, one failing sparkline query no longer turns `/api/home` into a 500 (that card just omits `rankHistory`), bookmark toggles report when the browser blocks storage (session-only memory fallback), the search modal keeps Tab focus inside, accepts IME-composed compound consonants (ㄳ → ㄱㅅ), shows "N개 중 20개" for capped results, letter shortcuts work with Caps Lock or a Korean layout, the category bar shares the exact palette slots of the share chart, and its labels sit on a dark badge for contrast
+
 ### Changed
+- Code-split the SPA: sub-view panels, modals and the selected-content chart are `React.lazy()` chunks, so recharts and react-markdown no longer load with the home screen; rows below the fold render lazily via IntersectionObserver
+- Manual refresh keeps the current screen (spinner on the button) and reports the outcome with a toast instead of blanking the page; the logo now links back to home; a song selected from a YouTube Music chart row shows its chart time series (rank 1–20) in the "선택한 콘텐츠 추이" panel instead of an empty video series
+- Declare `react-is` explicitly in frontend dependencies (recharts peer dependency)
 - Wrap the top menu in a rounded segmented-control box (active tab filled with the accent color) for readability
 - Expand the taste quiz from 3×2-choice (8 types) to 4/3/3 choices — new answers 지식/감동, 출퇴근길, 같이 보기 — with 36 unique result types composed from time/mood/style word parts; tagging vibe vocabulary gains 지식/감동 so future tags can match the new moods
 - Rename the hero back button from "1위 화면으로" to "홈 화면으로"
@@ -117,10 +129,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 두 시계열 패널에 24시간/일주일/한 달 기간 토글 추가, 차트 시계열은 수집 시 적재하는 곡별 포인트(CVID#)를 읽도록 전환해 조회 창을 72시간→720시간으로 확장(쿼리 비용도 대폭 절감)
 - 나눔스퀘어 웹폰트 임베딩(자체 호스팅 woff2, 400/700/800, font-display swap)으로 한글 가독성 개선
 
-- 아이폰/아이패드 홈 화면 설치용 PWA 지원 추가: 웹 앱 매니페스트, 생성한 앱 아이콘(180/192/512, maskable 포함), apple-touch 메타, 노치 안전 영역(safe-area), 보수적 서비스 워커(해시 자산 cache-first, 내비게이션 network-first, API 미캐시). sw.js·매니페스트는 no-cache로 서빙해 업데이트 즉시 반영
+- 아이폰/아이패드 홈 화면 설치용 PWA 지원 추가: 웹 앱 매니페스트, 생성한 앱 아이콘(180/192/512, maskable 포함), apple-touch 메타, 노치 안전 영역(safe-area), 보수적 서비스 워커(해시 자산 cache-first, 내비게이션 network-first, API 미캐시). sw.js·매니페스트는 no-cache로 서빙해 업데이트 즉시 반영. 매니페스트에 런처 길게 누르기 메뉴용 앱 바로가기 2종(`/#/series`, `/#/trends`) 선언
 - 점유율 패널에 일주일/한 달 기간을 추가했습니다: `GET /api/trends/categories`가 hours 720까지 허용하며, 96시간 초과 범위는 step 간격 GetItem 샘플 조회(`step = ceil(hours/96)`, 최신 버킷 앵커, 읽기량 상수)로 제공하고 샘플 간격을 `stepHours`로 반환해 화면에 표기합니다
 
+- SPA 전체에 해시 URL 상태를 추가했습니다: `#/`, `#/series`, `#/trends`, `#/topic/<rowKey>`, 히어로 선택 `?v=<videoId>[&m=1][&c=<chartId>]`(`c`는 YouTube Music 차트에서 고른 곡 표시 — 차트 시계열을 보여줍니다) — 라우터 라이브러리나 서버 변경 없이 뒤로가기·새로고침·링크 공유가 화면·주제·선택을 복원합니다(ADR-003)
+- 전역 검색 모달(`/`, `⌘K`/`Ctrl+K`)을 추가했습니다: 홈의 모든 카드를 제목·채널·분야·태그로 클라이언트에서 검색하며 한글 초성 검색과 키보드 이동을 지원하고, 결과를 고르면 히어로에 표시됩니다
+- 관심 영상("내 관심 영상", localStorage, 최대 50개)을 추가했습니다: 히어로의 토글 버튼과 홈 상단 행(차트 밖으로 나간 영상은 표시로 구분), 그리고 "지난 방문 이후 새로 뜬 영상" 행과 토스트(2세대 방문 기억으로 새로고침에도 유지)
+- 히어로 공유(Web Share API, 미지원 시 클립보드 복사)가 앱 딥링크를 만듭니다. 토스트 시스템(aria-live), 오프라인 배너와 재연결 자동 갱신, 영역별 오류 경계, 맨 위로 버튼, 단축키와 도움말 모달(`?`)을 추가했습니다
+- 인사이트 칩 아래에 Top30 분야 분포 바(`GET /api/home`이 `categoryShares` 반환, 세그먼트 클릭 시 그 분야 TOP 20)와 TOP 10 타일의 6시간 순위 스파크라인(top10 상위 10개 카드의 `rankHistory`)을 추가했습니다
+- 스켈레톤 로딩(히어로·칩·사이드바·행·지연 패널), 히어로 전환 연출(페이드 + 느린 줌, reduced-motion에서는 비활성), 타일·팝오버·히어로의 업로드 경과 칩("N시간 전"), 톱바의 다음 수집 카운트다운·수집 지연 경고를 추가했습니다
+- 프론트 순수 모듈(router, search, format, lastVisit, bookmarks)에 vitest 단위 테스트를 추가했습니다. 프론트 게이트와 `scripts/deploy.sh`는 `tsc && npm run test && npm run build`입니다
+- 새 셸을 보강했습니다: 영역별 오류 경계가 폴백을 실제로 유지하고(`resetKey` 경계가 재시도 렌더 전에 오류를 지워 앱 전체가 비던 문제), 재배포 뒤 청크 로드 실패에는 무의미한 재시도 대신 새로고침을 안내하고, 모달 청크 실패는 모달만 닫고 토스트로 알리며, 스파크라인 조회 한 건의 실패가 `/api/home`을 500으로 만들지 않고(그 카드만 `rankHistory` 생략), 관심 영상 토글은 브라우저가 저장을 막으면 그 사실을 알리고(세션 메모리 폴백), 검색 모달은 Tab 포커스를 안에 가두고 IME 겹자음(ㄳ → ㄱㅅ) 초성 질의를 받으며 상한에 잘린 결과를 "N개 중 20개"로 표기하고, 글자 단축키가 Caps Lock·한글 자판에서도 동작하며, 분야 분포 바가 점유율 차트와 같은 팔레트 슬롯을 쓰고 라벨을 어두운 배지 위에 올려 대비를 확보했습니다
+
 ### Changed
+- SPA를 코드 분할했습니다: 서브 화면 패널·모달·선택 콘텐츠 차트가 `React.lazy()` 청크가 되어 recharts·react-markdown이 홈 첫 로드에 실리지 않고, 화면 아래 행은 IntersectionObserver로 지연 렌더됩니다
+- 수동 새로고침이 화면을 지우지 않고(버튼 스피너) 결과를 토스트로 알립니다. 로고는 홈으로 가는 링크가 됐고, YouTube Music 차트 행에서 고른 곡은 "선택한 콘텐츠 추이"에 빈 영상 시계열 대신 차트 시계열(순위 1~20)을 보여줍니다
+- `react-is`를 프론트 의존성에 명시했습니다(recharts peer dependency)
 - 상단 메뉴를 라운드 세그먼트 박스로 감싸고 활성 탭을 액센트 색으로 채워 가독성을 높였습니다
 - 취향 퀴즈를 3문항 2지선다(8유형)에서 문항별 4/3/3 선택지로 확장했습니다 — 새 답변 지식/감동, 출퇴근길, 같이 보기 — 시간/무드/스타일 어휘 합성으로 36개 유형명이 전부 유일합니다. 태깅 vibe 어휘에도 지식/감동을 추가해 이후 태그가 새 무드와 매칭됩니다
 - 히어로의 돌아가기 버튼 문구를 "1위 화면으로"에서 "홈 화면으로"로 바꿨습니다

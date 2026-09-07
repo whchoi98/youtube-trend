@@ -30,7 +30,7 @@ echo "OK: 시크릿 push 완료 ($SECRET_NAME)"
 
 # 3) 검증 게이트
 (cd backend && .venv/bin/pytest -q)
-(cd frontend && npx tsc --noEmit && npm run build >/dev/null)
+(cd frontend && npx tsc --noEmit && npm run test && npm run build >/dev/null)
 
 # 4) 배포 (시스템 cdk는 버전 불일치 — npx aws-cdk@2로 고정 실행)
 (cd infra && npx aws-cdk@2 deploy YoutubeTrendsStack --require-approval never)

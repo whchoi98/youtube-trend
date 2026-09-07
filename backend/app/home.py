@@ -142,6 +142,25 @@ def build_rows(all_items, cat_items, region_items=None, spotlight_items=None,
     return rows
 
 
+OTHER_SHARE = {"id": "", "name": "기타"}
+
+
+def build_category_shares(items):
+    """Top30의 분야 분포. CATEGORIES 정의 순서로 8개(count 0 포함) — 순서가 곧
+    프론트 색 슬롯이라 생략·재정렬하지 않는다. 8분야 밖 categoryId(없음 포함)는
+    '기타' 한 항목으로 맨 뒤에 붙이되, 0이면 붙이지 않는다."""
+    counts = {}
+    for c in items:
+        cid = c.get("categoryId") or ""
+        counts[cid] = counts.get(cid, 0) + 1
+    out = [{"id": cid, "name": CATEGORY_NAMES[cid], "count": counts.pop(cid, 0)}
+           for cid, _name in CATEGORIES]
+    other = sum(counts.values())
+    if other:
+        out.append(dict(OTHER_SHARE, count=other))
+    return out
+
+
 def _fmt_count(n):
     if n >= 100_000_000:
         return f"{n / 100_000_000:.1f}억"

@@ -28,11 +28,12 @@ YouTube Trends is a capstone application that collects YouTube KR trending data 
 - **Sidebar topic view** — A left sidebar with a topic TOP 20 view.
 - **Hover preview cards** — Hovering a card opens a preview popover that includes an AI one-liner.
 - **AI tagging rows** — After each hourly collection, a single Bedrock call tags the latest overall snapshot with a fixed vocabulary (topics / age / vibe). The tags feed the topic and vibe rows (`힐링`/`도파민`) and the quiz scoring; if no Bedrock key is set, the home feed still works and tag-based rows are simply omitted.
-- **Taste quiz** — Three questions with 4/3/3 choices — mood (`힐링`/`도파민`/`지식`/`감동`), time (`낮`/`심야`/`출퇴근길`), style (`몰입`/`가볍게`/`같이 보기`) — are scored deterministically against tags and category weights (`POST /api/quiz`, no LLM call). The type name is composed from the time + mood + style vocabulary (36 types), and a personalized Top-10 row is inserted at the top of the home feed.
+- **Taste quiz** — Three questions with 4/3/3 choices — mood (`힐링`/`도파민`/`지식`/`감동`), time (`낮`/`심야`/`출퇴근길`), style (`몰입`/`가볍게`/`같이 보기`) — are scored deterministically against tags and category weights (`POST /api/quiz`, no LLM call). The type name is composed from the time + mood + style vocabulary (36 types), and a personalized Top-10 row is inserted above the server rows of the home feed (after the bookmarks and since-last-visit rows).
 - **10 color themes** — `[data-theme]` CSS variable sets (default `neon-hunter`), switchable from the top-bar theme modal and persisted in localStorage.
 - **Trend time-series screens** — A per-video rank/view chart in the detail modal (log/linear toggle), a time-series screen for per-video and YouTube Music chart series, and a share/report screen charting per-category shares and entered/exited flows — with a 24h / 1-week / 1-month period toggle.
 - **LLM brief / trend report** — Generate a current-snapshot summary (`now`) or day-over-day comparison (`daily`) briefing and a 48-hour trend report with Bedrock (Claude, Bearer authentication), streamed over SSE with a step-by-step pipeline trace and rendered as markdown. Results are cached per hour.
 - **PWA and typography** — Installable on the iPhone/iPad home screen (manifest + service worker) with a self-hosted NanumSquare webfont.
+- **Shareable URL state and a personal shelf** — Screen, sidebar topic and selected video live in the URL hash (`#/series`, `#/topic/<rowKey>`, `?v=<videoId>`), so back/forward, reload and shared links restore the exact view. A global search modal (`/`, `⌘K`; Korean initial-consonant search), a bookmarks row (localStorage only, no account), a "new since your last visit" row, Web Share / clipboard sharing, keyboard shortcuts, toasts, an offline banner, skeleton loading, a Top-30 category-share bar and 6-hour rank sparklines on the Top-10 tiles complete the shell; sub screens and modals are lazy-loaded chunks.
 
 ## Architecture
 
@@ -82,7 +83,7 @@ Fill in `ORIGIN_VERIFY_TOKEN` before the first deployment as well. If left empty
 
 1. Checks that `.env` exists and is not tracked by git (values are never printed under any circumstances).
 2. Pushes the two keys from `.env` to the Secrets Manager secret (`youtube-trends/app`; the name is configurable via `APP_SECRET_NAME`). Creates the secret if missing, updates the value if present.
-3. Requires the validation gates to pass before proceeding — backend `pytest -q`, frontend `tsc --noEmit` + `npm run build`.
+3. Requires the validation gates to pass before proceeding — backend `pytest -q`, frontend `tsc --noEmit` + `npm run test` + `npm run build`.
 4. Deploys the stack with `npx aws-cdk@2 deploy YoutubeTrendsStack` (including the backend container image build).
 5. Reads `SiteUrl` from the stack outputs and validates the deployment with `./scripts/smoke.sh`.
 
@@ -192,7 +193,7 @@ See [docs/runbooks/secret-rotation.md](docs/runbooks/secret-rotation.md) for the
 youtube-trends/
   backend/           # FastAPI app (collector, store, derive, tagging, llm, api)
     app/             # Application source
-    tests/           # pytest suite (137 tests)
+    tests/           # pytest suite (143 tests)
     Dockerfile       # Multi-stage image (build context = repo root)
   frontend/          # React 19 + Vite + TypeScript SPA (recharts, react-markdown, remark-gfm)
     src/             # Trend Monitor SPA (App.tsx, components, API client)
@@ -206,11 +207,11 @@ youtube-trends/
 ## Testing
 
 ```bash
-# Backend: 137 tests
+# Backend: 143 tests
 cd backend && .venv/bin/pytest tests/ -q
 
 # Frontend gate: type check + build
-cd frontend && npx tsc --noEmit && npm run build
+cd frontend && npx tsc --noEmit && npm run test && npm run build
 ```
 
 ## API Documentation
@@ -290,11 +291,12 @@ YouTube Trends는 YouTube KR 인기 급상승 데이터를 시간 단위로 수�
 - **사이드바 주제 뷰** — 좌측 사이드바에서 주제 TOP 20 뷰를 제공합니다.
 - **hover 프리뷰 카드** — 카드에 마우스를 올리면 AI 한 줄 설명을 포함한 프리뷰 팝오버가 열립니다.
 - **AI 태깅 행** — 매시 수집 후 Bedrock 1회 호출로 최신 전체 스냅샷에 고정 어휘(topics/age/vibe) 태그를 붙입니다. 태그는 주제·무드 행(`힐링`/`도파민`)과 퀴즈 채점에 쓰이며, Bedrock 키가 없어도 홈 피드는 정상 동작하고 태그 기반 행만 생략됩니다.
-- **취향 퀴즈** — 3문항을 문항별 4/3/3 선택지 — 무드(`힐링`/`도파민`/`지식`/`감동`), 시간(`낮`/`심야`/`출퇴근길`), 방식(`몰입`/`가볍게`/`같이 보기`) — 로 받아 태그와 카테고리 가중치로 결정적으로 채점합니다(`POST /api/quiz`, LLM 미호출). 유형명은 시간+무드+방식 어휘 합성(36유형)이며, 맞춤 Top-10 행이 홈 피드 상단에 삽입됩니다.
+- **취향 퀴즈** — 3문항을 문항별 4/3/3 선택지 — 무드(`힐링`/`도파민`/`지식`/`감동`), 시간(`낮`/`심야`/`출퇴근길`), 방식(`몰입`/`가볍게`/`같이 보기`) — 로 받아 태그와 카테고리 가중치로 결정적으로 채점합니다(`POST /api/quiz`, LLM 미호출). 유형명은 시간+무드+방식 어휘 합성(36유형)이며, 맞춤 Top-10 행이 홈 피드의 서버 행 앞(관심 영상·지난 방문 행 뒤)에 삽입됩니다.
 - **컬러 테마 10종** — `[data-theme]` CSS 변수 세트(기본 `neon-hunter`)를 톱바의 테마 모달에서 전환하며 localStorage에 저장됩니다.
 - **트렌드 시계열 화면** — 상세 모달의 영상별 순위·조회수 차트(로그/선형 토글), 영상·YouTube Music 차트 시계열 화면, 카테고리별 점유율(shares)·진입/이탈(entered/exited) 추이를 그리는 점유율·리포트 화면을 제공하며, 24시간/일주일/한 달 기간 토글을 지원합니다.
 - **LLM 브리프 / 트렌드 리포트** — Bedrock(Claude, Bearer 인증)으로 현재 스냅샷 요약(`now`) 또는 전일 대비 비교(`daily`) 브리핑과 48시간 트렌드 리포트를 생성합니다. SSE 스트리밍으로 단계별 파이프라인 트레이스와 함께 전달되고 마크다운으로 렌더링되며, 결과는 시간 단위로 캐시됩니다.
 - **PWA·타이포그래피** — 아이폰/아이패드 홈 화면 설치를 지원하고(manifest + 서비스 워커), 나눔스퀘어 웹폰트를 자체 호스팅합니다.
+- **공유 가능한 URL 상태·개인 서재** — 화면·사이드바 주제·선택 영상이 URL 해시(`#/series`, `#/topic/<rowKey>`, `?v=<videoId>`)에 실려 뒤로가기·새로고침·링크 공유가 같은 화면을 복원합니다. 전역 검색 모달(`/`, `⌘K`, 초성 검색), 관심 영상 행(localStorage 한정, 계정 불필요), 지난 방문 이후 새로 뜬 영상 행, Web Share/클립보드 공유, 키보드 단축키, 토스트, 오프라인 배너, 스켈레톤 로딩, Top-30 분야 분포 바, Top-10 타일의 6시간 순위 스파크라인을 제공하며, 서브 화면·모달은 지연 로드 청크입니다.
 
 ## 아키텍처
 
@@ -344,7 +346,7 @@ cp .env.example .env
 
 1. `.env` 존재 여부와 git 추적 여부를 검사합니다 (값은 어떤 경우에도 출력하지 않습니다).
 2. `.env`의 두 키를 Secrets Manager 시크릿(`youtube-trends/app`, 이름은 `APP_SECRET_NAME`으로 변경 가능)에 push합니다. 시크릿이 없으면 생성하고, 있으면 값을 갱신합니다.
-3. 검증 게이트를 통과해야 다음 단계로 진행합니다 — 백엔드 `pytest -q`, 프론트엔드 `tsc --noEmit` + `npm run build`.
+3. 검증 게이트를 통과해야 다음 단계로 진행합니다 — 백엔드 `pytest -q`, 프론트엔드 `tsc --noEmit` + `npm run test` + `npm run build`.
 4. `npx aws-cdk@2 deploy YoutubeTrendsStack`으로 스택을 배포합니다(백엔드 컨테이너 이미지 빌드 포함).
 5. 스택 출력에서 `SiteUrl`을 읽어 `./scripts/smoke.sh`로 배포 결과를 검증합니다.
 
@@ -454,7 +456,7 @@ npm run dev
 youtube-trends/
   backend/           # FastAPI 앱 (collector, store, derive, tagging, llm, api)
     app/             # 애플리케이션 소스
-    tests/           # pytest 스위트 (137개 테스트)
+    tests/           # pytest 스위트 (143개 테스트)
     Dockerfile       # 멀티스테이지 이미지 (빌드 컨텍스트 = 저장소 루트)
   frontend/          # React 19 + Vite + TypeScript SPA (recharts, react-markdown, remark-gfm)
     src/             # Trend Monitor SPA (App.tsx, 컴포넌트, API 클라이언트)
@@ -468,11 +470,11 @@ youtube-trends/
 ## 테스트
 
 ```bash
-# Backend: 137 tests
+# Backend: 143 tests
 cd backend && .venv/bin/pytest tests/ -q
 
 # Frontend gate: type check + build
-cd frontend && npx tsc --noEmit && npm run build
+cd frontend && npx tsc --noEmit && npm run test && npm run build
 ```
 
 ## API 문서

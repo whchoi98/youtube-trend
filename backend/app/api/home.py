@@ -3,6 +3,7 @@
 GET /api/home  — 히어로·인사이트 칩·행(스트립) 구성을 한 번에 반환
 POST /api/quiz — 취향 퀴즈 답변 → 유형명 + 맞춤 추천 카드(결정적, LLM 미호출)
 """
+import logging
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -21,9 +22,13 @@ from app.spotlights import SPOTLIGHTS
 from app.store import keys
 
 router = APIRouter(prefix="/api")
+log = logging.getLogger(__name__)
 
 ERR_NO_SNAPSHOT = "표시할 목록이 아직 없습니다"
 HISTORY_WINDOW_HOURS = 72
+# 타일 순위 스파크라인 창(시간). top10 행 앞 10개 카드에만 붙여 요청당 소형
+# Query 최대 10회로 묶는다 — 30초 캐시 안에서 계산되므로 허용 범위다.
+SPARK_HOURS = 6
 # 홈은 요청당 DynamoDB 호출이 많다(ALL/카테고리 8종 스냅샷+기준선, 태그, 히어로
 # 시계열). 스냅샷은 시간 버킷 단위 불변이므로 조합 결과를 프로세스 내 단기
 # 캐시로 재사용한다 — 프론트 60초 폴링과 정합하고 무인증 비용 증폭을 막는다.
@@ -52,6 +57,33 @@ def _derived_items(store, scope, now):
                                        min_age_hours=keys.MIN_AGE_HOURS,
                                        exclude_bucket=snap["bucket"])
     return snap, with_derived(snap["items"], baseline, now)
+
+
+def _attach_rank_history(store, rows, now):
+    """top10 행 앞 10개 카드에 최근 SPARK_HOURS 순위 시계열을 붙인다(시간 오름차순).
+
+    카드 dict는 다른 행(분야·태그)과 공유되므로 복사본에만 붙인다 — 스파크라인은
+    top10 행의 표시 정보다. 기록이 없으면 빈 배열(실측 없음)이다.
+
+    스파크라인은 장식 정보라 Query 실패(스로틀·부분 장애)가 홈 전체를 500으로
+    만들면 안 된다 — 실패한 카드만 rankHistory 키를 빼서(프론트는 미제공으로
+    처리) 나머지는 그대로 내려보낸다. 빈 배열은 '기록 없음'이므로 쓰지 않는다."""
+    since = now - timedelta(hours=SPARK_HOURS)
+    for row in rows:
+        if row.get("kind") != "top10":
+            continue
+        head = []
+        for c in row["items"][:10]:
+            vid = c.get("videoId") or ""
+            try:
+                points = store.video_history(vid, since, now) if vid else []
+            except Exception:  # noqa: BLE001 — 저장소 예외 종류를 가리지 않고 격리한다
+                log.warning("rankHistory query failed for %s", vid, exc_info=True)
+                head.append(c)
+                continue
+            head.append(dict(c, rankHistory=[
+                {"ts": p["ts"], "rank": p["rank"]} for p in points]))
+        row["items"] = head + row["items"][10:]
 
 
 @router.get("/home")
@@ -109,15 +141,19 @@ def home(request: Request, store=Depends(get_store),
 
     chan_snap = store.latest_snapshot("chan-top")
 
+    rows = home_logic.build_rows(items, cat_items, region_items,
+                                 spotlight_items, chart_items)
+    _attach_rank_history(store, rows, now)
+
     payload = {
         "capturedAt": snap["capturedAt"],
         "channels": chan_snap["items"] if chan_snap else None,
         "tagged": tags is not None,
         "llmEnabled": bool(settings.bedrock_token),
         "insights": home_logic.build_insights(items),
+        "categoryShares": home_logic.build_category_shares(items),
         "hero": hero,
-        "rows": home_logic.build_rows(items, cat_items, region_items,
-                                      spotlight_items, chart_items),
+        "rows": rows,
     }
     request.app.state.home_cache = (time.monotonic() + CACHE_TTL_SECONDS, payload)
     return payload

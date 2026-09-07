@@ -99,8 +99,10 @@ export function TrendsPanel() {
     return (id: string) => map.get(id) ?? (id === '' ? '기타' : id)
   }, [categories])
 
-  const { catIds, rows } = useMemo(() => {
-    if (trend.status !== 'ready') return { catIds: [] as string[], rows: [] as ShareRow[] }
+  const { catIds, rows, colorIdx } = useMemo(() => {
+    if (trend.status !== 'ready') {
+      return { catIds: [] as string[], rows: [] as ShareRow[], colorIdx: {} as Record<string, number> }
+    }
     const present = new Set<string>()
     for (const b of trend.data) for (const id of Object.keys(b.shares)) present.add(id)
     const known = categories.status === 'ready' ? categories.data.map((c) => c.id) : []
@@ -116,7 +118,11 @@ export function TrendsPanel() {
       exited: b.exited,
       ...Object.fromEntries(ids.map((id) => [id, b.shares[id] ?? 0])),
     }))
-    return { catIds: ids, rows: data }
+    // 색 슬롯은 카테고리 정의 순서(/api/categories)에 고정한다 — 등장 카테고리를 압축한
+    // 인덱스를 쓰면 홈의 분야 분포 바(정의 순서 슬롯)와 같은 분야가 다른 색이 된다
+    const colorIdx: Record<string, number> = Object.fromEntries(
+      ids.map((id) => [id, known.includes(id) ? known.indexOf(id) : known.length + extra.indexOf(id)]))
+    return { catIds: ids, rows: data, colorIdx }
   }, [trend, categories])
 
   const palette = categoricalPalette()
@@ -169,15 +175,15 @@ export function TrendsPanel() {
             <Tooltip labelFormatter={(label) => formatTsKst(String(label))} contentStyle={TOOLTIP_STYLE} />
             {/* 기본 itemSorter="value"는 이름 문자열로 재정렬한다 — 카테고리 고정 순서(색상 슬롯과 동일 순서)를 유지하려면 끈다. */}
             <Legend itemSorter={null} />
-            {catIds.map((id, i) => (
+            {catIds.map((id) => (
               <Area
                 key={id || '__uncategorized'}
                 type="monotone"
                 dataKey={id}
                 stackId="cat"
                 name={nameOf(id)}
-                stroke={palette[i % palette.length]}
-                fill={palette[i % palette.length]}
+                stroke={palette[colorIdx[id] % palette.length]}
+                fill={palette[colorIdx[id] % palette.length]}
                 fillOpacity={0.75}
               />
             ))}

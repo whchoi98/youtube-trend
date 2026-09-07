@@ -16,6 +16,41 @@ export function formatClockKst(iso: string): string {
   return `${hh}:${mm}`
 }
 
+const MINUTE_MS = 60_000
+const HOUR_MS = 3_600_000
+const DAY_MS = 86_400_000
+
+/** 상대 시간 표기 — 업로드 경과·마지막 방문 등. 비정상 입력이나 미래 시각은
+ *  빈 문자열이다(호출부가 칩 자체를 생략한다). */
+export function formatRelative(iso: string, nowMs = Date.now()): string {
+  const t = new Date(iso).getTime()
+  if (Number.isNaN(t)) return ''
+  const diff = nowMs - t
+  if (diff < 0) return ''
+  if (diff < MINUTE_MS) return '방금'
+  if (diff < HOUR_MS) return `${Math.floor(diff / MINUTE_MS)}분 전`
+  if (diff < DAY_MS) return `${Math.floor(diff / HOUR_MS)}시간 전`
+  const days = Math.floor(diff / DAY_MS)
+  if (days < 7) return `${days}일 전`
+  if (days < 30) return `${Math.floor(days / 7)}주 전`
+  if (days < 365) return `${Math.floor(days / 30)}개월 전`
+  return `${Math.floor(days / 365)}년 전`
+}
+
+/** 다음 정시 수집까지 남은 분(1~60). 수집 cron은 매시 정각(UTC minute=0)이고
+ *  정각은 모든 타임존에서 같은 순간이므로 KST 변환이 필요 없다. */
+export function minutesToNextCollection(nowMs = Date.now()): number {
+  const intoHour = nowMs % HOUR_MS
+  return Math.max(1, Math.ceil((HOUR_MS - intoHour) / MINUTE_MS))
+}
+
+/** 수집 시각이 몇 시간 묵었는지(정수, 내림). 비정상 입력은 0. */
+export function hoursSince(iso: string, nowMs = Date.now()): number {
+  const t = new Date(iso).getTime()
+  if (Number.isNaN(t) || nowMs < t) return 0
+  return Math.floor((nowMs - t) / HOUR_MS)
+}
+
 /** 카드/히어로에서 YouTube 시청 URL 조립 — 항상 새 탭으로 연다. */
 export function youtubeUrl(videoId: string): string {
   return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`

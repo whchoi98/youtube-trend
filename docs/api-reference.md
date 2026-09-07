@@ -67,7 +67,7 @@ YouTube Trends 백엔드 API 명세다. 소스 기준: `backend/app/api/`(라우
 
 ### 1. GET /api/home
 
-넷플릭스형 홈 화면 데이터(히어로·인사이트 칩·채널 랭킹·행 구성)를 한 번에 조합해 반환한다. 기존 저장 데이터의 재조합 계층이라 새 수집·저장은 없다. 요청당 DynamoDB 호출이 많아(전체+분야 8종+국가 4종+차트 5종+스포트라이트 3종 스냅샷·기준선, 태그, 히어로 시계열) 조합 결과를 프로세스 내 30초 캐시로 재사용한다 — 프론트 60초 폴링과 정합하고 무인증 비용 증폭을 막는다.
+넷플릭스형 홈 화면 데이터(히어로·인사이트 칩·분야 분포·채널 랭킹·행 구성)를 한 번에 조합해 반환한다. 기존 저장 데이터의 재조합 계층이라 새 수집·저장은 없다. 요청당 DynamoDB 호출이 많아(전체+분야 8종+국가 4종+차트 5종+스포트라이트 3종 스냅샷·기준선, 태그, 히어로 시계열) 조합 결과를 프로세스 내 30초 캐시로 재사용한다 — 프론트 60초 폴링과 정합하고 무인증 비용 증폭을 막는다.
 
 파라미터 없음.
 
@@ -80,8 +80,9 @@ YouTube Trends 백엔드 API 명세다. 소스 기준: `backend/app/api/`(라우
 | `tagged` | bool | 현재 버킷의 AI 태그 존재 여부 |
 | `llmEnabled` | bool | Bedrock 토큰 설정 여부 (프론트 브리핑 UI 노출 제어용) |
 | `insights` | string[] | LLM 없이 계산한 인사이트 칩 문구 0~4개 (파생 필드가 null이면 해당 칩 생략) |
+| `categoryShares` | array | Top30 분야 분포. 고정 8분야를 정의 순서대로 `{id, name, count}`로 싣는다(count 0도 포함 — 배열 인덱스가 곧 프론트 색 슬롯). 8분야 밖 카드가 있을 때만 끝에 `{"id": "", "name": "기타", "count": n}`을 덧붙인다 |
 | `hero` | object \| null | 1위 카드(16필드) + `tenureHours`(최신 버킷부터 연속 차트인 시간 버킷 수, 1 이상 실측값) + `heroThumbnail`(maxres 썸네일 URL 조립값 — videoId 형식 검증 실패 시 저장된 `thumbnail` 값) |
-| `rows` | array | 행 목록. 각 행은 `{kind, title, items}` + kind별 부가 키. 빈 행은 넣지 않는다 |
+| `rows` | array | 행 목록. 각 행은 `{kind, title, items}` + kind별 부가 키. 빈 행은 넣지 않는다. `top10` 행의 앞 10개 카드에는 `rankHistory`(최근 6시간 `[{ts, rank}]`, `ts`는 UTC 시간 버킷, 시간 오름차순 — 기록이 없으면 `[]`)가 붙고, 11번째 이후 카드와 다른 행의 카드에는 이 키 자체가 없다 이력 조회가 실패한 카드는 `rankHistory` 키 자체를 생략한다(`[]`=기록 없음과 구분) — 홈 전체가 실패하지 않는다. |
 
 `rows[].kind`는 10종이다: `top10`(급상승 TOP 10 — 사이드바 주제 뷰용으로 20개까지 적재, 홈 스트립은 프론트가 10개로 절단), `accel`(조회수 급증), `new`(오늘 첫 진입), `climb`(순위 역주행), `chart`(YouTube Music 5종 — `chartId` 포함), `topic`(AI 태그 주제 최대 4행), `vibe`(무드), `category`(분야별 — `categoryId` 포함), `region`(국가별 — `regionCode` 포함), `spotlight`(채널 스포트라이트 — `spotId` 포함, 맨 하단). 카드에는 AI 태깅이 있으면 `tags`가 병합된다.
 
@@ -96,17 +97,27 @@ YouTube Trends 백엔드 API 명세다. 소스 기준: `backend/app/api/`(라우
   "tagged": true,
   "llmEnabled": true,
   "insights": ["「예시 영상」 5계단 상승", "새 진입 4편"],
+  "categoryShares": [
+    {"id": "10", "name": "음악", "count": 14}, {"id": "20", "name": "게임", "count": 3},
+    {"id": "24", "name": "엔터테인먼트", "count": 6}, {"id": "25", "name": "뉴스/정치", "count": 2},
+    {"id": "17", "name": "스포츠", "count": 1}, {"id": "1", "name": "영화/애니메이션", "count": 0},
+    {"id": "28", "name": "과학기술", "count": 2}, {"id": "23", "name": "코미디", "count": 1},
+    {"id": "", "name": "기타", "count": 1}
+  ],
   "hero": {"rank": 1, "videoId": "abc123XYZ", "title": "예시 영상", "tenureHours": 6,
            "heroThumbnail": "https://i.ytimg.com/vi/abc123XYZ/maxresdefault.jpg"},
   "rows": [
-    {"kind": "top10", "title": "지금 한국 급상승 TOP 10", "items": []},
+    {"kind": "top10", "title": "지금 한국 급상승 TOP 10", "items": [
+      {"rank": 1, "videoId": "abc123XYZ", "title": "예시 영상",
+       "rankHistory": [{"ts": "2026-08-17T22", "rank": 3}, {"ts": "2026-08-17T23", "rank": 2}, {"ts": "2026-08-18T03", "rank": 1}]}
+    ]},
     {"kind": "chart", "chartId": "songs", "title": "YouTube Music · 인기곡 (주간)", "items": []},
     {"kind": "category", "categoryId": "10", "title": "음악", "items": []}
   ]
 }
 ```
 
-(`hero`와 `items`의 카드 필드는 일부만 표기했다 — 실제로는 16필드 카드다)
+(`hero`와 `items`의 카드 필드는 일부만 표기했다 — 실제로는 16필드 카드다. `rankHistory`는 `top10` 행 앞 10개 카드에만 붙는 부가 키다)
 
 **오류** — `409` `{"error": "표시할 목록이 아직 없습니다"}` (첫 수집 전 — 전체 스냅샷 없음)
 

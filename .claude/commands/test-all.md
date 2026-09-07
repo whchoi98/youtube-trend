@@ -1,5 +1,5 @@
 ---
-description: 전체 검증 실행 — backend pytest(137) → frontend tsc+build → infra synth → run-all.sh(있으면) → 라이브 스모크(배포 시)
+description: 전체 검증 실행 — backend pytest(143) → frontend tsc+vitest(54)+build → infra synth → run-all.sh(있으면) → 라이브 스모크(배포 시)
 allowed-tools: Read, Glob, Bash(cd backend && .venv/bin/pytest:*), Bash(cd frontend && npx tsc:*), Bash(cd frontend && npm run build:*), Bash(cd infra && npx aws-cdk@2 synth:*), Bash(tests/run-all.sh:*), Bash(./scripts/smoke.sh:*), Bash(ls:*), Bash(test:*)
 ---
 
@@ -14,15 +14,15 @@ cd backend && .venv/bin/pytest tests/ -q
 ```
 
 - venv는 `backend/.venv` 고정이다. 시스템 pytest를 쓰지 않는다.
-- **판정 기준**: `137 passed`, failed/error 0. 수집 개수가 137 미만이면 통과처럼 보여도 수집 오류(import 실패 등)를 의심하고 FAIL로 다룬다.
+- **판정 기준**: `143 passed`, failed/error 0. 수집 개수가 143 미만이면 통과처럼 보여도 수집 오류(import 실패 등)를 의심하고 FAIL로 다룬다.
 
 ## Step 2: 프론트엔드 게이트
 
 ```bash
-cd frontend && npx tsc --noEmit && npm run build
+cd frontend && npx tsc --noEmit && npm run test && npm run build
 ```
 
-- **판정 기준**: 두 명령 모두 exit 0. tsc 오류가 하나라도 있으면 FAIL. 이 표면은 단위 테스트가 없어 이 게이트가 전부다.
+- **판정 기준**: 세 명령 모두 exit 0. tsc 오류가 하나라도 있으면 FAIL. `npm run test`는 vitest 단위 테스트(순수 모듈 router / search / format / lastVisit / bookmarks — 54개)로 `54 passed`가 기준이다. 컴포넌트·훅은 단위 테스트가 없어 tsc + 빌드가 전부다.
 
 ## Step 3: 인프라 synth
 
@@ -66,7 +66,7 @@ test -x tests/run-all.sh && tests/run-all.sh
 
 ## 오류 복구
 
-### pytest가 137개보다 적게 수집될 때
+### pytest가 143개보다 적게 수집될 때
 ```bash
 cd backend && .venv/bin/pytest tests/ -q --collect-only | tail -5
 ```
