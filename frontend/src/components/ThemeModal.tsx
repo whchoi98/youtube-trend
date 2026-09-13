@@ -28,6 +28,7 @@ export function ThemeModal({ current, onSelect, onClose }: {
           </button>
         ))}
       </div>
+      <button type="button" className="theme-done" onClick={onClose}>완료</button>
     </Modal>
   )
 }

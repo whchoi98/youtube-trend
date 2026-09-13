@@ -15,6 +15,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Searchable video explorer with source/category/movement filters, card/table layouts, pagination, direct bookmark management and full-result CSV export.
+- Up to four scoped video comparisons, three periods and metrics, partial-error recovery, observation summaries and time-series CSV.
+- Shareable explorer/comparison URL state, persistent comparison tray, mobile bottom navigation, collapsible filters and desktop/mobile Playwright regression tests.
+
+### Changed
+- Extract home request lifecycle into a visibility-aware hook with cancellation, request coalescing, deadlines and retained-data refresh errors.
+- Add a Node.js 22 runtime selection, explicit typecheck command and actual frontend usage documentation.
+
+### Fixed
+- Keep archived music selections from borrowing ranks from another chart, and keep saved metadata/details usable when collection requests fail.
+- Correct theme override precedence so primary-action text keeps readable contrast in all ten themes.
+- Patch the vulnerable transitive nanoid dependency.
+- Preserve KR overall rankings for topic/vibe rows and sort a ranking scope numerically across source rows.
+- Keep archived music in matching source filters and retain bookmark category IDs, with legacy-name recovery.
+
+### Documentation and deployment
+- Synchronize README, architecture, onboarding, API/security references and internal verification commands with the deployed workspace; correct repository links and document browser-test boundaries.
+- Exclude nested local dependencies and Playwright results/reports from Docker build contexts.
+- Deploy the workspace to the existing `YoutubeTrendsStack` on 2026-09-13, advancing the task definition from revision 18 to 19. Deployment gates, six smoke checks and live desktop/mobile exploration/comparison/CSV checks passed. See the [deployment record](docs/verification/2026-09-13-production-deployment.md).
+
 ## [1.0.0] - 2026-09-07
 
 First stable release. Everything below shipped after 0.1.0 (2026-08-04) and is live at https://d2y73ug3aaah05.cloudfront.net: the Netflix-style trend monitor home with hero, strips, sidebar topics, YouTube Music charts, country rankings and channel spotlights; AI tagging, quiz and streamed LLM briefings; period-pinned time series; PWA install; and the premium shell (hash-URL state, search, bookmarks, resilience fixes) verified by adversarial review.
@@ -106,6 +127,27 @@ First stable release. Everything below shipped after 0.1.0 (2026-08-04) and is l
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html)을 따릅니다.
 
 ## [Unreleased]
+
+### 추가
+- 출처·카테고리·순위 움직임 필터, 카드/표 보기, 페이지 이동, 관심 영상 직접 관리와 전체 결과 CSV 내보내기를 갖춘 영상 탐색 화면을 추가했습니다.
+- 최대 4편의 출처별 영상 비교, 3가지 기간·지표, 부분 오류 복구, 관측 요약표와 시계열 CSV를 추가했습니다.
+- 탐색·비교 조건을 복원하는 URL, 비교 목록, 모바일 하단 내비게이션, 접을 수 있는 필터와 데스크톱·모바일 Playwright 회귀 테스트를 추가했습니다.
+
+### 변경
+- 홈 요청 수명과 폴링을 전용 훅으로 분리했습니다. 요청 병합·취소·제한 시간을 적용하고 갱신 실패 시 기존 데이터를 유지합니다.
+- Node.js 22 선택 파일, 명시적 타입 검사 명령과 실제 프론트엔드 사용 안내를 추가했습니다.
+
+### 수정
+- 차트 밖 음악 영상에 다른 차트의 순위가 섞이지 않도록 수정했으며 수집 서버 연결 실패 시에도 저장한 상세를 열 수 있도록 보강했습니다.
+- 테마 토큰 적용 순서를 바로잡아 10개 테마의 주요 버튼 글자 대비를 검증했습니다.
+- 취약한 간접 의존성 nanoid를 패치했습니다.
+- 주제·무드 행의 한국 전체 순위를 보존하고, 같은 출처의 순위가 여러 행에 나뉘어 있어도 숫자 순으로 정렬하도록 수정했습니다.
+- 보관된 음악을 일치하는 출처 필터에 유지하고, 북마크 카테고리 ID와 구형 이름 기반 복원을 보강했습니다.
+
+### 문서와 배포
+- README, 아키텍처, 온보딩, API·보안 레퍼런스와 내부 검증 명령을 배포된 워크스페이스에 맞췄습니다. 저장소 링크와 브라우저 검증 범위도 정리했습니다.
+- Docker 빌드 컨텍스트에서 중첩된 로컬 의존성과 Playwright 결과·리포트를 제외했습니다.
+- 2026-09-13 기존 `YoutubeTrendsStack`에 배포해 태스크 정의를 18에서 19로 갱신했습니다. 배포 게이트, 스모크 6개와 실제 데스크톱·모바일 탐색·비교·CSV 검증이 통과했습니다. [배포 기록](docs/verification/2026-09-13-production-deployment.md)을 참고해 주세요.
 
 ## [1.0.0] - 2026-09-07
 

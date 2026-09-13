@@ -17,7 +17,7 @@ allowed-tools: Read, Glob, Grep, Bash(git diff:*), Bash(git log:*), Bash(git sta
 
 변경 파일마다 code-review 스킬 기준을 적용한다. 특히:
 
-- **두 검증 표면 구분**: `frontend/`(tsc + 순수 모듈 vitest 54개)·`infra/`(synth)는 컴포넌트·훅·스택의 런타임 로직이 검사되지 않는다 — 그 부분을 정독한다. `backend/`는 pytest 143개가 있으므로 테스트가 못 잡는 계약·경계·외부 호출 오류 경로에 집중한다
+- **검증 표면 구분**: 프론트엔드는 타입 검사·Vitest·프로덕션 빌드·Playwright를 사용한다. 브라우저 사례가 실제 변경을 덮는지 확인하고 모의 API 검사를 운영 검증으로 해석하지 않는다. 백엔드는 pytest/moto의 계약·경계·외부 호출 오류 경로를, 인프라는 synth와 실제 변경 리소스를 확인한다.
 - **API 오류 계약 회귀**: 모든 오류 응답은 `{"error": "<한국어>"}` + 4xx/5xx — backend 변경마다 확인
 - infra 변경이면 construct 논리 ID 변경(리소스 교체) 여부 확인
 - 시크릿 값 유입 여부 확인 (발견 시 무조건 CRITICAL, 값은 출력하지 않는다)
@@ -41,5 +41,5 @@ allowed-tools: Read, Glob, Grep, Bash(git diff:*), Bash(git log:*), Bash(git sta
 위험 높은 파일부터 본다:
 1. `infra/` (리소스 교체·보안 방어 변경)
 2. `backend/` 라우트·캐시·외부 호출
-3. `frontend/` 로직 (테스트 부재 표면)
-4. 문서 (문체 규칙만 확인)
+3. `frontend/` 로직 (출처·null/0·URL·저장·취소·부분 오류)
+4. 문서 (실제 코드·명령·배포 기록과 일치하는지 확인)

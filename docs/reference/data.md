@@ -45,7 +45,7 @@ Single DynamoDB table (`pk`/`sk`) stores hourly trending snapshots, per-video an
 ### 5. Cross-references
 - Related modules: `backend/app/store/`, `backend/app/collector/`
 - Related ADRs: none yet
-- Related runbooks: none yet
+- Related runbooks: [deployment](../runbooks/deploy-production.md), [secret rotation](../runbooks/secret-rotation.md)
 - Related layers: [api.md](api.md), [iac.md](iac.md) (table definition), [agent-llm.md](agent-llm.md) (report cache)
 
 <a id="korean"></a>
@@ -90,7 +90,7 @@ DynamoDB 단일 테이블(`pk`/`sk`)에 시간별 급상승 스냅샷, 영상별
 ### 5. 상호 참조
 - 관련 모듈: `backend/app/store/`, `backend/app/collector/`
 - 관련 ADR: 아직 없음
-- 관련 런북: 아직 없음
+- 관련 런북: [배포](../runbooks/deploy-production.md), [키 회전](../runbooks/secret-rotation.md)
 - 관련 레이어: [api.md](api.md), [iac.md](iac.md)(테이블 정의), [agent-llm.md](agent-llm.md)(리포트 캐시)
 
-Last updated: 2026-08-17
+Last updated: 2026-09-13

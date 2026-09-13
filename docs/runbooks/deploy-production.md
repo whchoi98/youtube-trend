@@ -35,7 +35,7 @@ The script performs, in order (it aborts on the first failure):
 
 1. **`.env` validation** — aborts if `.env` is missing, tracked by git, or `YT_API_KEY` is empty. Values are never printed.
 2. **Secrets Manager push** — writes `YT_API_KEY` and `AWS_BEARER_TOKEN_BEDROCK` to the secret (`youtube-trends/app` by default, `APP_SECRET_NAME` to override). `create-secret` first, falling back to `put-secret-value`. The value is passed via a `chmod 600` temp file (`file://` reference), never as a CLI argument, to avoid argv exposure.
-3. **Validation gates** — `backend/.venv/bin/pytest -q` and `frontend` `npx tsc --noEmit && npm run build`.
+3. **Validation gates** — `backend/.venv/bin/pytest -q` and `frontend` `npx tsc --noEmit && npm run test && npm run build`. Use the Node.js 22 runtime selected by `.nvmrc`.
 4. **CDK deploy** — `npx aws-cdk@2 deploy YoutubeTrendsStack --require-approval never`. The system `cdk` binary is version-incompatible with this project; always `npx aws-cdk@2`. The Docker multi-stage image build (build context = repository root) happens inside this step.
 5. **Smoke test** — reads the `SiteUrl` output from CloudFormation and runs `./scripts/smoke.sh <SiteUrl>`.
 
@@ -75,7 +75,7 @@ CloudFormation rolls back automatically when `cdk deploy` fails mid-deployment �
 - **CloudFront propagation** takes a few minutes; if `ORIGIN_VERIFY_TOKEN` is not pinned in `.env`, the site can return 403 during that window.
 - **Never echo secrets** — do not add debugging that prints `.env` values or the secret JSON.
 - `SiteUrl` is account-bound and changes on redeploy to a fresh account.
-- Last verified: 2026-08-18
+- Last verified: 2026-09-13 — [deployment and live verification record](../verification/2026-09-13-production-deployment.md).
 
 ---
 
@@ -109,7 +109,7 @@ cd /path/to/youtube-trends
 
 1. **`.env` 검증** — `.env` 부재, git 추적 중, `YT_API_KEY` 공백이면 중단한다. 값은 출력하지 않는다.
 2. **Secrets Manager push** — `YT_API_KEY`와 `AWS_BEARER_TOKEN_BEDROCK`을 시크릿(기본 `youtube-trends/app`, `APP_SECRET_NAME`으로 변경)에 기록한다. `create-secret` 실패 시 `put-secret-value`로 폴백한다. 값은 CLI 인자가 아니라 `chmod 600` 임시 파일(`file://` 참조)로 전달해 argv 노출을 막는다.
-3. **검증 게이트** — `backend/.venv/bin/pytest -q`, `frontend`의 `npx tsc --noEmit && npm run build`.
+3. **검증 게이트** — `backend/.venv/bin/pytest -q`, `frontend`의 `npx tsc --noEmit && npm run test && npm run build`. `.nvmrc`가 선택하는 Node.js 22 환경을 사용한다.
 4. **CDK 배포** — `npx aws-cdk@2 deploy YoutubeTrendsStack --require-approval never`. 시스템 `cdk`는 이 프로젝트와 버전 비호환이므로 반드시 `npx aws-cdk@2`를 쓴다. Docker 멀티스테이지 이미지 빌드(빌드 컨텍스트 = 저장소 루트)는 이 단계 안에서 수행된다.
 5. **스모크 테스트** — CloudFormation의 `SiteUrl` Output을 조회해 `./scripts/smoke.sh <SiteUrl>`을 실행한다.
 
@@ -149,4 +149,4 @@ SITE=$(aws cloudformation describe-stacks --region ap-northeast-2 \
 - **CloudFront 전파**는 수 분 걸린다. `.env`에 `ORIGIN_VERIFY_TOKEN`을 고정하지 않으면 그 사이 403이 발생할 수 있다.
 - **시크릿 값 출력 금지** — `.env` 값이나 시크릿 JSON을 출력하는 디버깅을 추가하지 않는다.
 - `SiteUrl`은 계정 종속이며 새 계정에 재배포하면 변경된다.
-- 최종 검증일: 2026-08-18
+- 최종 검증일: 2026-09-13 — [배포·라이브 검증 기록](../verification/2026-09-13-production-deployment.md).

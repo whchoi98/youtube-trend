@@ -1,202 +1,233 @@
 # Frontend / Frontend 구현 상세
 
-[![English](https://img.shields.io/badge/Language-English-blue)](#english)
-[![한국어](https://img.shields.io/badge/Language-한국어-red)](#korean)
+[English](#english) · [한국어](#korean)
 
 <a id="english"></a>
 ## English
 
-### 1. Overview
-React 19 + Vite + TypeScript SPA (logo and page title "YOUTUBE TREND MONITOR"): the top bar (logo — a link back to `#/` —, top menu, "수집 HH:MM · 다음 N분 후" status, search / refresh / theme / shortcut-help buttons) carries a tab-style top menu that switches three views whose state lives in the URL hash (`src/router.ts`: `#/`, `#/series`, `#/trends`, `#/topic/<rowKey>`, plus `?v=<videoId>[&m=1][&c=<chartId>]` for the hero selection — so back/forward, reload and shared links restore screen, topic and selection; [ADR-003](../decisions/ADR-003-hash-url-state-and-local-personalization.md)): "홈" (hero billboard — overall #1 by default or the tile-selected card — plus selected-content trend panel, insight chips, and a topic sidebar beside horizontal strip rows top10 / accel / new / climb / chart (5 YouTube Music charts) / topic / vibe / category / region / spotlight (3 channel rows) preceded by client-made rows — bookmarks "내 관심 영상", since-last-visit "지난 방문 이후 새로 뜬 영상", quiz — plus a Top30 category-share bar and a trending-channels avatar strip), "시계열 추이" (video series and YouTube Music series panels), and "점유율 · 리포트" (category share trends plus LLM brief). A global search modal (`/`, `⌘K`) searches every loaded card client-side (Korean initial-consonant 초성 search included); toasts, an offline banner, per-area error boundaries, skeleton loading and keyboard shortcuts round out the shell; sub views, modals and the selected-trend chart are `React.lazy()` chunks so recharts/react-markdown stay out of the home bundle. It consumes the backend `/api/*` contract only; the gate is `npx tsc --noEmit && npm run test && npm run build` (vitest unit tests over the pure modules router / search / format / lastVisit / bookmarks — 54 tests).
+### 1. Scope and runtime
 
-### 2. Components
-| Component | Path | Purpose |
-|---|---|---|
-| App shell | `frontend/src/App.tsx` | Top bar (logo linking to `#/`, `.nav-tabs` top menu with `role="tablist"`, status "수집 HH:MM · 다음 N분 후" — or "N시간 지연" in `.last-at.stale` once `capturedAt` is 2h+ old —, search / refresh / theme / shortcut-help buttons); `view`/`focus`/`selected`/`chart` are all derived from the hash route (`useRoute` — user actions call `navigate`, corrections such as the selected video dropping out of fresh data call `replace`); `/api/home` load with 60-second silent polling plus generation guard; manual refresh is silent (content stays, spinner on the button) and reports via toast; a `cardById` map (first occurrence wins, so top10 cards keep `rankHistory`; off-chart bookmarks are rebuilt from storage with `rank 0`) resolves the URL's `v`, search picks and the client rows; tile clicks go through `selectFromRow(row)` (chart rows pass `music` and `chartId` → `?v=…&c=<chartId>`), bookmark tiles through `selectBookmarked` (restores the stored `music`/`chartId`); client rows `bookmarks` ("내 관심 영상", meta "지금은 차트 밖" for rank 0) and `since` ("지난 방문 이후 새로 뜬 영상", computed once per session via `lastVisit.visit`) plus the quiz row precede the server rows; `focusRow` memo reuses the `top10` kind for a TOP 20 big-numeral view (URL corrected to home when polling drops the topic); `CategoryBar` picks navigate to `cat-<id>`; bookmark toggle / share (Web Share → clipboard) with toasts; offline → online transition re-polls; keyboard shortcuts via `useShortcuts` (disabled while a modal is open); `document.title` follows the view; sub views, modals and `SelectedTrend` (given `route.chart`) are `lazy()` behind `Suspense` + `ErrorBoundary`; `panelKey` remount for the sub-view panels |
-| API client | `frontend/src/api.ts` | `fetchJson`/`postJson` plus `ApiError` carrying `status` and the `{error}` body from the backend contract |
-| Hero | `frontend/src/components/Hero.tsx` | Netflix-style billboard — overall #1 by default; a tile-selected card swaps in its title, category chip (`.hero-cat`), short `description` synopsis (`.hero-desc`), YouTube link, and a "홈 화면으로" clear button; an AI one-liner (`.hero-ai` — an "AI" `.ai-chip` text chip plus `tags.comment`) renders whenever the shown card has `tags.comment`; the rank label reads "급상승 N위", "YouTube Music 차트 N위" for chart-origin selections (`music`), or "지금은 차트 밖 · 관심 영상" for a rank-0 bookmark; the meta line adds "N시간 전 업로드" (`formatRelative(publishedAt)`) and hides views/likes when they are 0; the `.hero-info` block is keyed by `videoId` so the `hero-in` fade/slide replays on every switch, and `.hero-bg` runs a slow 28s Ken Burns zoom (both zeroed under `prefers-reduced-motion`); maxres background `img` with per-videoId `onError` fallback, chart-in tenure hours, NEW chip; actions: watch CTA (routes by the `music` prop — chart-origin selections get `musicUrl` + "▶ YouTube Music에서 듣기", everything else `youtubeUrl` + "▶ 보러가기"), bookmark toggle (`.btn-icon`, `aria-pressed`, filled icon + "저장됨" when saved), share (`.btn-icon`), quiz / clear |
-| Insight chips | `frontend/src/components/InsightChips.tsx` | Rule-based insight strings from `/api/home` (no LLM) |
-| Strip row | `frontend/src/components/Row.tsx` | Scroll-snap strip with hover arrows; `Tile`/`TopTile` (large rank numerals, `-webkit-text-stroke`) with an always-visible stats line — `TopTile` draws a `Sparkline` from `card.rankHistory` (2+ points) at the right of the stats line; the channel line carries an upload-age chip (`.age`, `formatRelative(publishedAt)`, omitted when unknown); `RankChip` is hidden for `rank <= 0` (off-chart bookmarks); `limit` prop trims display (the top10 row carries 20 cards, home shows 10); `meta` prop replaces the stats line per row (the bookmarks row shows "지금은 차트 밖"); lazy rendering — unless `eager`, a row renders only its title plus `SkeletonTiles` until an `IntersectionObserver` (`rootMargin 600px`) sees it approach the viewport (immediate when the observer API is missing); hint chip next to the title (topic/vibe "AI 태깅 · 추정", accel "시간당 증가 기준", new "기준선에 없던 신규 차트인", climb "순위 상승폭 기준", spotlight "공식 채널 인기 영상", chart "YouTube Music 공식 차트"); top-left rank chip (`.tile-rank`, accent style when rank <= 3; category rows show the within-category rank, other rows the overall rank); tile hover/focus opens the `PreviewCard` popover after a 350ms delay, precision pointers only (`(hover: hover) and (pointer: fine)`, evaluated at call time); badges — `baseline === null` renders nothing, `prevRank === null` renders NEW, `delta` renders ▲/▼, `delta === 0` renders "–" (`badge same`), `viewsPerHour > 0` renders "+N/시" |
-| Sidebar | `frontend/src/components/Sidebar.tsx` | Netflix-style left topic list derived from the home rows themselves (`rowKey`/`sideLabel`, quiz row excluded — only topics with data appear), grouped under `GROUPS` section headers (`.side-head`: 랭킹(top10/accel/new/climb) / YouTube Music(chart) / AI 추천(topic/vibe — vibe labeled 힐링/도파민) / 분야 / 국가 / 채널(spotlight — labels strip " 인기 영상": AWS/Anthropic/OpenAI); chart labels strip the "YouTube Music · " prefix); selecting one shows its TOP 20 focus view, "홈" clears it; below 1024px it becomes a horizontal chip bar (headers hidden, groups laid out horizontally) |
-| Channel strip | `frontend/src/components/ChannelStrip.tsx` | "지금 뜨는 채널" — circular-avatar card strip over `HomeData.channels` (hint "급상승 기여 · 합산 조회수 기준"), inserted after the accel row (after top10 when accel is absent); a card opens the channel's YouTube page in a new tab; `subscribers === null` renders "구독자 비공개" |
-| Preview popover | `frontend/src/components/PreviewCard.tsx` | Netflix-style tile preview — `createPortal` to `document.body` (escapes strip overflow), `position: fixed`, visual-only (`pointer-events: none`), width 340 clamped to the viewport, `max-height: min(392px, 100vh - 16px)`; thumbnail, title, meta (channel · category · "N시간 전 업로드" · views · likes — zero views/likes omitted), `description` (`.pv-desc`), an "AI 브리핑" `.ai-chip` label + `tags.comment` (`.pv-ai`), tag chips; closes on mouseleave/blur, capture-phase window scroll, resize, Escape, or when polling drops the hovered card |
-| Quiz modal | `frontend/src/components/QuizModal.tsx` | 3 questions with 4/3/3 choices (mood 힐링/도파민/지식/감동, time 낮/심야/출퇴근길, style 몰입/가볍게/같이 보기 — strings exactly matching the backend tuples) → `POST /api/quiz` → type name plus a `kind='quiz'` row inserted above the server rows (after the client-made bookmarks and since-last-visit rows) |
-| Theme modal | `frontend/src/components/ThemeModal.tsx` | 10 theme swatches from `src/themes.ts` |
-| Selected trend | `frontend/src/components/SelectedTrend.tsx` | "선택한 콘텐츠 추이" panel right under the hero (lazy-loaded) — rank/views charts for the selected card via `useVideoHistory(videoId, 168, chartId)`; with a `chartId` prop (`route.chart` — a song picked from a YouTube Music chart row) it reads `/api/charts/{chartId}/videos/{videoId}/history` and renders with `maxRank 20` plus the chart coverage note instead of an empty video series; empty history shows a notice (only videos that entered the overall Top 30 — or songs while on that chart — are recorded) |
-| History charts | `frontend/src/components/HistoryCharts.tsx` | Shared rank + views `LineChart` pair with a log/linear toggle and a `maxRank` prop (default 30 — rank Y-axis domain) — rendered by `SelectedTrend`, `VideoSeriesPanel`, and `ChartSeriesPanel` (replaces the deleted `DetailModal.tsx`); optional `windowHours` mode pins the X axis to [now-period, now] on a numeric time scale (`bucketMs`/`formatMsKst`, 6-split ticks, M/D labels beyond 48h), inserts null breakers for gaps over 2h, and shows a `.coverage-note` ("적재 N시간분 (X ~ Y)" — N is the actual point count, plus a per-panel `coverageNote` suffix) |
-| Video series panel | `frontend/src/components/VideoSeriesPanel.tsx` | "시계열 추이" view panel — video selector over `/api/trending?scope=all` plus history charts with a `PeriodToggle` (24/168/720 hours, default 168); restores the old Trends-tab flow |
-| Chart series panel | `frontend/src/components/ChartSeriesPanel.tsx` | "YouTube Music 시계열" panel on the "시계열 추이" view — chart rows pulled from `/api/home` feed a chart + song selector (switching charts resets to that chart's #1 when the song is absent); history via `/api/charts/{chartId}/videos/{videoId}/history?hours={24\|168\|720}` (default 168, `PeriodToggle`), rendered with `HistoryCharts maxRank={20}`; a `.music-link` "YouTube Music에서 듣기" link for the selected song; generation-guarded like the other panels |
-| Period toggle | `frontend/src/components/PeriodToggle.tsx` | Shared pill toggle for the series panels and `TrendsPanel` (`.period-toggle`/`.period-btn`, `role="group"`) — default `PERIODS` 24시간/일주일/한 달 = 24/168/720 hours, overridable via the `periods` prop |
-| History hook | `frontend/src/useVideoHistory.ts` | Generation-guarded history fetch, parameterized as `useVideoHistory(videoId, hours = 168, chartId = null)` — a non-null `chartId` switches the URL to `/api/charts/{chartId}/videos/{videoId}/history` (YouTube Music per-song points), otherwise `/api/videos/{id}/history`; shared by `SelectedTrend` and `VideoSeriesPanel` |
-| Web font | `frontend/src/assets/fonts/` + `styles.css` `@font-face` | Self-hosted NanumSquare woff2 trio (R=400, B=500-700, EB=800-900), `font-display: swap`, first in the `font-family` stack; bundled by Vite as hashed assets (Naver Nanum font license permits embedding) |
-| PWA | `frontend/public/` (`manifest.webmanifest`, `sw.js`, `icons/`) + `index.html` | Home-screen installable (iPhone/iPad focus): standalone `ko` manifest (theme/background `#0b0b12`, 192/512 icons plus a 512 maskable, 180 apple-touch icon — pre-generated gradient + rising-bars PNGs), `apple-mobile-web-app-*` metas, `viewport-fit=cover`, service worker registered after `load`, a `<meta name="description">` for link previews/search, and two manifest `shortcuts` (`/#/series`, `/#/trends`) for launcher long-press menus; `sw.js` is conservative — `/assets/`·`/icons/` cache-first (hashed assets), navigation network-first with an offline cached-shell fallback (preserves the index no-cache deploy strategy), `/api/*` never cached, `skipWaiting`+`clients.claim` |
-| Trends panel | `frontend/src/components/TrendsPanel.tsx` | Category share stacked `AreaChart` plus entered/exited `BarChart` — `PeriodToggle` with a custom `periods` prop (48/168/720, default 48h); shows "N시간 간격 샘플" when the response's `stepHours > 1`; categories and trend loads are separate effects, so switching periods neither re-requests categories nor flashes the whole panel |
-| Brief panel | `frontend/src/components/BriefPanel.tsx` | Consumes `GET /api/brief/stream` (fetch + `ReadableStream` SSE parsing) instead of the POST endpoints (their contracts are unchanged — the frontend just no longer calls them); pipeline trace UI (`.brief-steps` — running ⋯ / done ✓ / failed ✗ plus ms), deltas batched per `requestAnimationFrame` to limit markdown re-parsing, in-band `error` shows a partial-result warning (`.brief-error`), 503 keeps the panel locked; react-markdown render |
-| Modal shell | `frontend/src/components/Modal.tsx` | Shared shell — backdrop click or Escape closes, focus trap; optional `className` variant (the search modal passes `search-modal` for a wide, top-aligned box) |
-| Contract types | `frontend/src/types.ts` | `Card`/`HomeCard`/`HomeRow`/`HomeHero`/`HomeData`/`QuizAnswers`/`QuizResult` plus `Category`/`HistoryPoint`/`TrendBucket`/`Loadable`/`ChannelStat` (nullable derived fields; `TrendBucket.entered`/`exited` widened to `number \| null` — the first bucket is null; optional `description` and `Tags.comment` — absent on snapshots/tag buckets stored before each field was introduced; `RowKind` includes `new`/`climb`/`chart`/`spotlight`/`vibe`/`region` (`age` removed) plus the client-made `bookmarks`/`since`, `HomeRow` carries optional `regionCode`/`chartId`/`spotId`; `HomeData.channels` is `ChannelStat[] \| null` with `subscribers: number \| null`; `RankPoint` and `HomeCard.rankHistory?` — only on the first 10 top10 cards, `[]` = no recorded points, absent = not provided; `CategoryShare` and `HomeData.categoryShares?` — optional, older backends omit it and the bar is skipped) |
-| Formatting | `frontend/src/format.ts` | `formatCount` (Korean 만/억 abbreviation), `formatTsKst` (UTC hour bucket to KST wall clock), `formatClockKst` (ISO to KST HH:MM), `formatRelative` (ISO → 방금/N분 전/N시간 전/N일 전/N주 전/N개월 전/N년 전; empty for invalid or future input), `minutesToNextCollection` (minutes to the next UTC top of the hour, 1–60 — collection runs at minute 0, so no timezone math), `hoursSince` (whole hours since an ISO time, 0 for invalid), `youtubeUrl`, `musicUrl` (`music.youtube.com/watch`) |
-| Theme state | `frontend/src/theme.ts` | `getTheme`/`setTheme` over `documentElement.dataset.theme` + localStorage `yt-theme`; first paint handled by an `index.html` bootstrap script |
-| Chart colors | `frontend/src/chartColors.ts` | Theme-independent fixed 8-color palette (slot-bound) — recharts does not reliably apply CSS `var()` to SVG fill/stroke; `CategoryBar` reuses the same definition-order slots |
-| Hash router | `frontend/src/router.ts` | `Route = {view, focus, video, music, chart}`; `parseHash` (allow-list validation — unknown paths fall back to home, `v` must match `^[A-Za-z0-9_-]{5,20}$`, `c` must match `^[a-z][a-z0-9-]{0,19}$` and, like `m=1`, only counts with a valid `v`; a chart id implies `music`; sub views ignore `v`/focus; malformed percent-encoding is tolerated) / `buildHash` (round-trip stable — emits `c` when a chart is set, otherwise `m=1` for music) / `useRoute` (subscribes to `hashchange`; `navigate` pushes a history entry, `replace` uses `history.replaceState`) |
-| Search index | `frontend/src/search.ts` | `indexHome(data, extraRows)` dedupes every row's cards by `videoId` (sources = row titles; `music` true only when the card appears solely in chart rows; `chartId` from the chart row) with normalized haystacks (lower-case, whitespace removed) and 초성 (initial-consonant) forms; `searchCards` scores title-prefix 4 > title 3 > channel 2 > category/tag 1 (an all-consonant query switches to the 초성 forms), ties broken by overall rank then title; `SEARCH_LIMIT = 20` |
-| Bookmarks store | `frontend/src/bookmarks.ts` | localStorage `yt-bookmarks` (max 50, newest first; `{videoId, title, channel, thumbnail, category, music, chartId, savedAt}`), `toggleBookmark(card, music, chartId)`/`removeBookmark`, `parseBookmarks` (drops malformed entries), `useBookmarks` via `useSyncExternalStore` (same-tab custom event + cross-tab `storage` event; snapshot cached by raw string so unchanged storage never re-renders); every storage access is try/catch |
-| Last-visit memory | `frontend/src/lastVisit.ts` | localStorage `yt-seen` — two generations (`at/ids` for this visit, `prevAt/prevIds` for the one before); `visit(prev, ids, now)` returns the comparison baseline and the record to write (`null` when a reload lands within `SEEN_REFRESH_MS` = 30 min, so a refresh compares against the previous visit instead of erasing the "since" row); `diffNew(baseline, ids)` — first visit (no baseline) yields `[]` |
-| Share | `frontend/src/share.ts` | `share({title, text, url})` → Web Share API when available (`AbortError` = cancelled, not an error) else `navigator.clipboard.writeText` → outcome `shared`/`copied`/`cancelled`/`failed`; `appLinkFor(hash)` builds the deep link (`origin + pathname + hash`) |
-| Toasts | `frontend/src/toastContext.ts`, `frontend/src/components/ToastProvider.tsx` | `useToast().toast(text, kind)` (kinds `info`/`success`/`error`; no-op outside the provider); stack of at most 3, 4-second auto-dismiss, click to dismiss, `role="status" aria-live="polite"`; mounted in `main.tsx` inside a top-level `ErrorBoundary` |
-| Online state | `frontend/src/useOnline.ts` | `navigator.onLine` + `online`/`offline` events — drives the `.offline-banner` and the reconnect toast + re-poll |
-| Keyboard shortcuts | `frontend/src/useShortcuts.ts`, `frontend/src/components/ShortcutsModal.tsx` | `SHORTCUTS` single list (`/`·`⌘K`/`Ctrl+K` search, `1`/`2`/`3` views, `r` refresh, `t` theme, `?` help, Esc close) rendered by the help modal; ignored while typing in inputs or while any modal is open |
-| Error boundary | `frontend/src/components/ErrorBoundary.tsx` | Class boundary per view/panel — `getDerivedStateFromError` + `getDerivedStateFromProps` reset when `resetKey` changes (no `setState` in `componentDidUpdate`); fallback is a `.state-message` with "다시 시도"; errors go to `console.error` only |
-| Skeletons | `frontend/src/components/Skeleton.tsx` | `HomeSkeleton` (hero + chips + sidebar + rows; `role="status"` with sr-only text), `RowSkeleton`/`SkeletonTiles` (shared with `Row`'s lazy placeholder), `PanelSkeleton` (Suspense fallback); the `.sk` shimmer stops under reduced motion |
-| Sparkline | `frontend/src/components/Sparkline.tsx` | 64×18 inline SVG over `RankPoint[]` (needs 2+ non-null points): rank 1 on top, local min–max vertical scale so one-step moves stay visible, trend class `up`/`down`/`flat` from first vs last point (colors `--up`/`--down`/`--muted`), `role="img"` with a Korean label |
-| Category bar | `frontend/src/components/CategoryBar.tsx` | Segmented Top30 share bar over `categoryShares` — segment width ∝ count, colors by definition-order slot from `categoricalPalette()` (기타 = `var(--muted)`, disabled), inline label when ≥ 8%, legend below (hidden on narrow screens), `aria-pressed` on the active category, click → that category's TOP 20 focus view |
-| Back to top | `frontend/src/components/BackToTop.tsx` | `.fab-top` shown after 600px of scroll; smooth unless reduced motion |
-| Icons | `frontend/src/components/Icons.tsx` | Inline SVG icon set (search, refresh, palette, bookmark, share, arrow-up, keyboard, close) — `currentColor`, `aria-hidden` |
-| Search modal | `frontend/src/components/SearchModal.tsx` | Combobox over the search index (`role="combobox"` input with `aria-activedescendant`, `role="listbox"` results, ↑/↓/Enter navigation, active row scrolled into view, live result count); focus moved to the input one frame after mount (the shell focuses the dialog first); picking a result closes the modal and selects the card in the hero (music flag and chart id from the entry or the matching bookmark) |
-| Unit tests | `frontend/src/*.test.ts` (vitest 5, `npm run test`) | 54 tests over the pure modules — `router` (parse/build round trip, validation of `v`/`c`, sub views ignoring selection), `search` (normalize/초성/ranking/limit), `format` (relative time, next-collection minutes, KST), `lastVisit` (two-generation visit semantics), `bookmarks` (parsing of corrupt entries, toggle/cap/order, storage-less memory fallback with `persisted=false`) |
+React 19, Vite and TypeScript implement five views: home, exploration, comparison, time series, and category trends/reports. The saved collection is exploration with `savedOnly`, not an additional route. Existing backend APIs provide the data; there are no server accounts or bookmark synchronization.
 
-### 3. Key Decisions
-- The URL hash is the single source of screen state ([ADR-003](../decisions/ADR-003-hash-url-state-and-local-personalization.md)): `view`, sidebar `focus`, the selected card (`v`) and its origin (`m=1` music / `c=<chartId>` chart) are parsed from `location.hash` by `src/router.ts`, and every user action navigates (`location.hash = …` → `hashchange`), so back/forward, reload and shared links work without a router library and without touching the server-side SPA fallback or the CloudFront no-cache index strategy (the fragment never reaches the server). Corrections that must not create history entries — the selected video or focused topic disappearing from fresh data — go through `replace`. URL values are untrusted: views are allow-listed, `v`/`c` are regex-validated. The top menu is still a rounded segment box (`.nav-tabs` 999px pill container; the active tab fills `var(--accent)` with `color: var(--on-cta)` — not `--on-accent`, which fails AA on the neon-hunter accent; `role="tablist"`), scrolling to top on every switch; sub views render inside a `.page` container. The home view is composed from one `GET /api/home` response; client-made rows are `bookmarks`, `since` and `quiz`.
-- Tile clicks select content instead of opening a modal (`DetailModal.tsx` was deleted): the selection is not component state but the route's `v`/`m`/`c` (`selected` is derived from `route.video` via `resolveCard`, which prefers the card from the chart row named by `c` so a song also present in the KR rows shows its chart rank), the hero becomes a Netflix-style billboard for the selected card, the page scrolls to top, and the "선택한 콘텐츠 추이" panel (`SelectedTrend`) appears right under the hero; "홈 화면으로" clears the selection back to the overall #1.
-- Optional card fields degrade gracefully: a card without `description` (pre-field snapshot) or `tags.comment` (pre-field tag bucket) simply omits the corresponding popover / hero line — no placeholder.
-- The sidebar is derived, not fetched: its topics come from the home rows (`rowKey`/`sideLabel`), so only topics with data appear and no extra request is made. The focus view reuses the `top10` row kind for TOP 20 big numerals; if polling drops the focused topic, the memoized `focusRow` turns null and an effect falls back to home.
-- The service worker is deliberately conservative: only immutable hashed assets (`/assets/`, `/icons/`) are cache-first, documents stay network-first with the cached shell used only when offline, and `/api/*` is never cached — so the index no-cache deploy strategy and data freshness are untouched, and `sw.js`/`manifest.webmanifest` are themselves served no-cache by the backend to avoid stale-worker lock-in.
-- Tile previews are a body-portal popover, not an inline expansion: the tile keeps its always-visible stats and click behavior (the popover is `pointer-events: none`), touch taps never trigger it (precision-pointer media query), and stale anchors are avoided by closing on scroll/resize/Escape and on polling-driven card loss.
-- `/api/home` is polled every 60 seconds in silent mode, regardless of the active view. A generation token (a sequence ref captured per request) discards late responses; a failed silent poll keeps the current screen instead of showing an error. This generation-token race guard must be kept on any new async-fetch-then-setState code.
-- Loading/error/ready are modeled as a discriminated union (`HomeState`) — no boolean flag combinations.
-- `ApiError` surfaces the backend's Korean `error` message directly; fallbacks are local Korean strings.
-- KST conversion shifts the Date by +9h and reads `getUTC*` accessors, so rendering is identical regardless of the viewer's local timezone.
-- Refresh reloads home and bumps `panelKey` to remount the panels of all three views (video series, category share trends, LLM brief) — those panels are excluded from polling and refetch only on manual refresh.
-- Themes are CSS-variable sets: the 10 `[data-theme]` blocks in `styles.css` are the single truth (default `neon-hunter`; `cotton-candy` is the light theme). `src/themes.ts` swatches and the `index.html` bootstrap valid-id list are kept in sync. Legacy localStorage values are migrated at bootstrap: `dark` → `neon-hunter`, `light` → `cotton-candy`.
-- Chart colors bypass the theme system — the fixed palette in `chartColors.ts` is used because recharts SVG cannot take CSS `var()`.
-- `rehype-raw` stays banned in react-markdown — rendering raw HTML from LLM output would open an XSS path.
-- Personalization is client-only (ADR-003): bookmarks (`yt-bookmarks`) and the last-visit baseline (`yt-seen`) live in localStorage next to the theme (`yt-theme`) — no accounts, no sync; every storage access is wrapped in try/catch so private mode or blocked storage degrades to in-memory behavior. Off-chart bookmarks are rebuilt from the stored copy with `rank 0`, which the UI reads as "not currently charting" (no rank chip, no views, hero label "지금은 차트 밖 · 관심 영상"); a bookmark remembers its `music`/`chartId` origin so re-opening it restores the right link and time series.
-- A song picked from a YouTube Music chart row is a chart selection, not a trending video: `selectFromRow` puts `c=<chartId>` in the hash, the hero labels it "YouTube Music 차트 N위" and links to YouTube Music, and `SelectedTrend` reads the chart time series (`/api/charts/...`, `maxRank 20`) instead of the — usually empty — video series.
-- The "since last visit" row compares against the previous visit, not the previous load: `lastVisit.visit` keeps two generations and treats reloads within 30 minutes as the same visit, so the row survives a refresh; a first visit shows nothing (no baseline).
-- Code splitting keeps the home bundle small: `VideoSeriesPanel`, `ChartSeriesPanel`, `TrendsPanel`, `BriefPanel`, `SelectedTrend` and every modal are `React.lazy()` chunks behind `Suspense` (skeleton fallbacks) and per-area `ErrorBoundary`s, so recharts (~340 KB minified) and react-markdown (~157 KB) load only when their view opens; the initial chunk is ~233 KB. `react-is` is declared explicitly in `package.json` because it is a recharts peer dependency (an `npm install --legacy-peer-deps` otherwise drops it and the build fails).
-- Rows below the fold render lazily: `Row` shows its title plus skeleton tiles until an `IntersectionObserver` (600px margin) reports proximity; the first two server rows and every client row are `eager`, so the first screen paints immediately while 30 rows × 20 tiles are not all mounted at once.
-- Loading is a skeleton, not a sentence: `HomeSkeleton` mirrors the final layout (hero, chips, sidebar, rows) and announces itself once via `role="status"`; manual refresh keeps the current screen and reports through a toast instead of blanking the page.
-- Search is client-side over the already-loaded home data (no endpoint): instant, works offline, and supports Korean initial-consonant (초성) queries; results open the card in the hero via the same route navigation as a tile click.
-- Feedback surfaces are shared: one `ToastProvider` (aria-live polite, max 3) for bookmark/share/refresh/reconnect/since-last-visit messages, an offline banner driven by `useOnline`, and `ErrorBoundary`s that isolate chart/markdown render failures from the rest of the page.
-- Time context is relative: tiles, popover and hero show "N시간 전 업로드" (`formatRelative`), and the top bar shows the next hourly collection countdown or a stale warning (`.last-at.stale`) once the snapshot is 2 hours old — collection runs at minute 0 UTC, so the countdown needs no timezone conversion.
-- Frontend gate is compile + unit tests + build (`npx tsc --noEmit && npm run test && npm run build`); vitest covers the pure modules (router, search, format, lastVisit), while UI behavior is covered by backend tests and smoke checks.
+Use the Node.js versions accepted by [package.json](../../frontend/package.json); the repository [.nvmrc](../../.nvmrc) selects Node.js 22. [frontend/CLAUDE.md](../../frontend/CLAUDE.md) defines the module rules. This reference describes state and data flow; [ui.md](ui.md) covers presentation and interaction.
 
-### 4. Code Pointers
-- `frontend/src/App.tsx` — top bar and `VIEWS`/`view` switching, 60-second polling plus generation guard, selected-card state, modal state, panel remount
-- `frontend/src/api.ts` — fetch wrapper and error contract
-- `frontend/src/components/Row.tsx`, `frontend/src/components/PreviewCard.tsx` — strip/tile/rank-chip/badge rendering and the hover popover
-- `frontend/src/components/Sidebar.tsx`, `frontend/src/components/ChannelStrip.tsx` — `rowKey`/`sideLabel`/`GROUPS`, topic list and focus selection, trending-channels strip
-- `frontend/src/components/BriefPanel.tsx` — SSE stream consumption and pipeline trace
-- `frontend/src/components/TrendsPanel.tsx`, `frontend/src/components/HistoryCharts.tsx`, `frontend/src/components/ChartSeriesPanel.tsx` — chart composition
-- `frontend/src/useVideoHistory.ts` — shared generation-guarded history fetch
-- `frontend/src/theme.ts`, `frontend/src/themes.ts`, `frontend/src/styles.css`, `frontend/index.html` — theme system and migration bootstrap
-- `frontend/src/types.ts` — API contract types
-- `frontend/src/router.ts`, `frontend/src/search.ts`, `frontend/src/bookmarks.ts`, `frontend/src/lastVisit.ts`, `frontend/src/share.ts` — hash routing, search index, localStorage personalization, share
-- `frontend/src/components/SearchModal.tsx`, `frontend/src/components/CategoryBar.tsx`, `frontend/src/components/Sparkline.tsx`, `frontend/src/components/Skeleton.tsx` — search UI, category-share bar, rank sparkline, skeletons
-- `frontend/src/components/ToastProvider.tsx`, `frontend/src/toastContext.ts`, `frontend/src/components/ErrorBoundary.tsx`, `frontend/src/useOnline.ts`, `frontend/src/useShortcuts.ts` — toasts, error boundaries, online state, shortcuts
-- `frontend/src/*.test.ts` — vitest unit tests
+### 2. Module responsibilities
 
-### 5. Cross-references
-- Related modules: `frontend/src/`, `backend/app/api/` (contract source — `home.py` for `/api/home` and `/api/quiz`)
-- Related ADRs: [ADR-001](../decisions/ADR-001-trend-radar-single-page-redesign.md) (Trend Radar single-page redesign — scope exclusions), [ADR-003](../decisions/ADR-003-hash-url-state-and-local-personalization.md) (hash URL state, localStorage-only personalization)
-- Related runbooks: none yet
-- Related layers: [ui.md](ui.md), [api.md](api.md), [infrastructure.md](infrastructure.md) (static serving)
+Paths below are relative to `frontend/`; grouped component filenames share the `src/components/` directory.
+
+| Module | Responsibility |
+|---|---|
+| `src/App.tsx` | Composes views, derives selection from the route, integrates feed/bookmark subscriptions, and handles navigation, saving, sharing and comparison. Builds source-aware metadata indexes and resolves archived details. |
+| `src/router.ts` | Parses, validates and builds hash URLs; `useRoute` supplies navigation and replacement, including functional navigation updates. |
+| `src/explorer.ts` | Normalizes filters, selects source rows before video deduplication, sorts by canonical scope then numeric rank, restores saved metadata, resolves source-specific details and builds export rows. |
+| `src/comparison.ts` | Defines comparison identity/limits, resolves history URLs/metadata, normalizes observations and builds summaries, missing-hour rows and CSV rows. |
+| `src/useComparison.ts` | Owns per-selection `Loadable<HistoryPoint[]>`, cancellation/generation guards, independent retries and the shared time window. |
+| `src/api.ts`, `src/useHomeFeed.ts` | JSON request/error/timeout handling; home loading, visible/online polling, coalescing, cancellation and preservation of successful data on refresh failure. |
+| `src/search.ts` | Searches loaded titles/channels/categories/tags, including Korean initial/compound consonants. `rankKind` distinguishes KR overall, music-chart and row-local provenance. |
+| `src/bookmarks.ts`, `src/lastVisit.ts` | Local bookmarks with subscriptions and storage-failure fallback; two-generation last-visit baseline and new-video detection. |
+| `src/csv.ts`, `src/share.ts` | Shared CSV serialization/download; Web Share with clipboard fallback and application links. |
+| `src/components/ExplorerPanel.tsx`, `ExplorerCard.tsx`, `ComparePanel.tsx`, `ComparisonTray.tsx` | Exploration/collection controls, cards/table/pagination, comparison chart/summary/export and the cross-view selection tray. |
+| `src/styles.css`, `src/explorer.css`, `src/comparison.css` | Shared shell/themes and independently loaded exploration/comparison styles. |
+
+Existing video/music/category charts and streamed briefings remain in their dedicated panels; their inventory is in [ui.md](ui.md).
+
+### 3. URL and state contract
+
+`Route` contains `view`, `focus`, `video`, `music`, `chart`, `explore`, `compare`, `compareHours` and `compareMetric`.
+
+| Scope | URL representation and meaning |
+|---|---|
+| Home/topic | `#/` or `#/topic/<rowKey>`. `v=<videoId>` selects the hero; optional `c=<chartId>` selects its music-chart scope, otherwise `m=1` retains music origin. These fields apply only on home; `c` requires a valid `v` and implies music. |
+| Existing analysis | `#/series` and `#/trends`. |
+| Exploration | `#/explore`; `q`, `source`, `category`, `momentum`, `sort`, `layout`, `saved` encode filters. `saved=1` opens the collection. |
+| Source filter | `all`, `kr`, `music`, `global`, `spotlight`, or scoped `chart:<id>`, `region:<code>`, `spotlight:<id>`. Filtering happens before deduplication. |
+| Other exploration fields | `momentum=all\|rising\|new`; `sort=rank\|velocity\|views\|recent\|saved`; `layout=grid\|table`. Inputs are validated/normalized by `normalizeExplore`; defaults are omitted from generated URLs. |
+| Comparison selections | Repeated `pick=<videoId>` or `pick=<videoId>:<chartId>`. The pair identifies a selection, so one song on different charts remains distinct. Invalid IDs are dropped; duplicates are removed and selections are capped at four. |
+| Comparison window/metric | `hours=24\|168\|720`, `metric=views\|gain\|rank`. Defaults are 168 hours and views, omitted by `buildHash`. Picks, window and metric remain in the URL across views. |
+
+```text
+#/?v=video01&c=songs
+#/explore?source=kr&layout=table
+#/explore?saved=1
+#/compare?pick=video01&pick=video01%3Asongs&hours=24&metric=gain
+```
+
+`navigate` creates browser-history entries. Its functional form and synchronously updated route reference preserve consecutive comparison actions. `replace` changes the current entry for search typing and data-driven corrections. Back/forward, reload and shared links restore the encoded state without a router library; the fragment is not sent to the backend.
+
+Pagination and mobile-filter expansion are local UI state. Exploration pages contain 24 results, reset when filter/sort conditions change, and clamp when results shrink; changing card/table layout preserves the page. Standalone analysis-panel controls also retain their existing local state. These are not additional URL fields.
+
+### 4. Requests and failure handling
+
+`useHomeFeed(online)` returns `{ home, refreshing, refreshError, reload }`; `reload()` resolves to `ok`, `error` or `stale`. Simultaneous callers share an in-flight request. After initial loading, polling runs every 60 seconds only while the document is visible and online. Hidden/offline states stop the timer; visible return and reconnection refresh the feed, superseding old work when appropriate. Cleanup aborts pending work and advances the generation guard.
+
+An initial failure produces an error state. A later failure retains the last successful `HomeData` and exposes `refreshError` with a retry action. Manual refresh keeps the feed visible, gives toast feedback and remounts analysis panels through `panelKey`; those panels do not acquire the home polling loop.
+
+JSON helpers accept optional `{ signal, timeoutMs }`. Their default deadline is 20 seconds for GET and 120 seconds for POST, including response-body reading. They preserve external cancellation reasons, reject malformed successful JSON, expose the backend's Korean `error` message when available, and clean up timers/listeners. Callers owning request lifetimes pass signals and guard late state updates.
+
+Comparison requests are independent:
+
+```text
+GET /api/videos/{videoId}/history?hours={hours}
+GET /api/charts/{chartId}/videos/{videoId}/history?hours={hours}
+```
+
+Changing period or removing a selection invalidates obsolete requests. Retrying one selection leaves other successful histories intact. `BriefPanel` is a streaming exception to the JSON-helper path: it reads `/api/brief/stream` directly with its own AbortController, generation guard and frame-batched text updates. JSON deadlines should not be assumed to apply to that stream.
+
+### 5. Provenance, missing data and persistence
+
+- **Rank provenance:** topic/vibe rows retain KR overall rank semantics. Category, region and channel ranks belong to their rows. `rankKind='kr'` identifies KR overall rank and `'chart'` a music-chart rank; a null kind must not be promoted to KR overall rank. Source-based sorting uses canonical scope before numeric rank, not display-label order. Ordinary video histories represent Korea's overall trending chart even when discovered in another row.
+- **Scoped metadata:** comparison combines canonical explorer entries, saved-library entries and each music chart's own search index. Details use the requested `chartId`. An absent scope may restore title/channel/thumbnail but must not borrow another chart's current metrics. Comparison falls back to the video ID and an unavailable/archived-metadata notice when metadata cannot be resolved.
+- **Null versus zero:** missing/uncomputable values remain null; observed zero remains zero. Archived cards use `available=false` and `rank=0` internally, but placeholder counts are not displayed/exported as measured current statistics.
+- **Comparison math:** sort/deduplicate observations before calculating within the selected window. Gain uses the first observed view count in that window; one view observation yields unknown gain. Preserve downward corrections and negative gain. Missing hours break lines. Summaries show the last observations in the window, not a current live rank or fixed-period growth rate.
+- **Collection:** `yt-bookmarks` stores up to 50 videos with music/chart origin and optional `categoryId`; legacy records use category-name lookup for filtering. Archived music remains available under music and matching-chart collection filters. At the limit the UI refuses another save rather than silently evicting an item. Same-tab and storage-event subscriptions update consumers. Storage failures use session memory and report `persisted=false`.
+- **Offline/archive:** when the app shell is available, saved metadata/details can work without a successful `/api/home`. Previously loaded data may remain visible. Fresh feeds and histories still need the network; bookmarks do not synthesize time-series data.
+- **Other personalization:** `yt-theme` stores the theme; `yt-seen` keeps two visit generations and a 30-minute same-visit interval so refresh does not erase the baseline. Storage access is guarded. Sharing a collection URL does not transfer its saved list.
+- **CSV:** exploration exports every filtered result, not only the page. Comparison exports successfully loaded series with source/IDs, UTC timestamps, all metrics, baseline/window information and missing buckets. Shared serialization uses UTF-8 BOM, CSV quoting/CRLF and formula-input protection for untrusted strings; missing cells are blank and numeric corrections remain numeric.
+
+### 6. Loading, presentation and PWA boundaries
+
+Subpanels, modals and the selected-trend chart remain `React.lazy` imports inside `Suspense` and `ErrorBoundary`. Recharts/react-markdown stay out of the initial home bundle; `react-is` remains explicit. Below-fold rows use IntersectionObserver and skeletons; eager rows paint immediately. Error boundaries isolate rendering failures, with reload-oriented handling for failed deployment chunks.
+
+The shell uses route links with `aria-current`, skip-to-main, desktop navigation and mobile bottom navigation. Themes remain CSS-variable sets with self-hosted NanumSquare, reduced-motion handling and safe-area spacing. Series colors come from `chartColors.ts`; chart chrome follows theme variables. Generated markdown uses `react-markdown`/`remark-gfm` without `rehype-raw`. [ui.md](ui.md) details controls and focus behavior.
+
+The PWA worker remains conservative: same-origin `/assets/` and `/icons/` are cache-first; document navigation is network-first with an already cached shell as the offline fallback. `/api/*` is never cached. Unopened lazy chunks are not guaranteed offline. Installation, worker updates and deployed cache behavior require separate PWA checks.
+
+### 7. Verification and references
+
+Package scripts are authoritative; do not pin test counts or bundle sizes here. After selecting a supported Node runtime, run from the repository root:
+
+```bash
+cd frontend
+npm run typecheck
+npm run test
+npm run lint
+npm run build
+
+# Install the browser when it is not already available.
+npx playwright install chromium
+npm run test:e2e
+```
+
+Vitest targets `src/**/*.test.ts` for state/data, storage, API and CSV contracts. Playwright uses `e2e/`, builds the production SPA and starts a fresh loopback Vite preview server. Desktop and mobile projects both use Chromium; phone emulation is not an iOS Safari device test. Deterministic API/thumbnail fixtures need no AWS/YouTube credentials and are not bundled into the application.
+
+Browser cases cover URL restoration, search/filters/layout, saving/archived details, source-specific comparison and partial retry, whole-result CSV, refresh recovery, existing screens, keyboard search, responsive layouts and theme action contrast. Service workers are blocked: these tests do **not** validate live AWS, YouTube/Bedrock responses, installed PWA behavior or cache upgrades. Results and failure screenshots/traces are Git-ignored. Preview defaults to port 4317; override it with `E2E_PORT`.
+
+- [Frontend guidance](../../frontend/CLAUDE.md), [development commands](../../frontend/README.md), [Playwright config](../../frontend/playwright.config.ts), [browser cases](../../frontend/e2e/workspace.spec.ts)
+- [UI](ui.md), [API](api.md), [infrastructure](infrastructure.md)
+- [ADR-003: hash state and local personalization](../decisions/ADR-003-hash-url-state-and-local-personalization.md), [ADR-004: source-aware discovery and comparison](../decisions/ADR-004-source-aware-discovery-and-comparison.md)
 
 <a id="korean"></a>
 ## 한국어
 
-### 1. 개요
-React 19 + Vite + TypeScript SPA다(로고·페이지 타이틀 "YOUTUBE TREND MONITOR"). 톱바(`#/`로 가는 로고 링크, 상단 메뉴, "수집 HH:MM · 다음 N분 후" 상태, 검색/새로고침/테마/단축키 버튼)의 탭 스타일 상단 메뉴가 3화면을 전환하는데, 그 상태는 URL 해시에 있다(`src/router.ts`: `#/`, `#/series`, `#/trends`, `#/topic/<rowKey>`, 히어로 선택 `?v=<videoId>[&m=1][&c=<chartId>]` — 뒤로/앞으로·새로고침·공유 링크가 화면·주제·선택을 복원한다. [ADR-003](../decisions/ADR-003-hash-url-state-and-local-personalization.md)): "홈"(히어로 빌보드 — 기본 전체 1위, 타일 선택 시 그 콘텐츠 — + 선택 콘텐츠 추이 패널 + 인사이트 칩 + 주제 사이드바 옆 가로 스트립 행들 top10/accel/new/climb/chart(YouTube Music 5행)/topic/vibe/category/region/spotlight(채널 3행) — 그 앞에 클라이언트 행 관심 영상 "내 관심 영상"·지난 방문 이후 "지난 방문 이후 새로 뜬 영상"·퀴즈 — + Top30 분야 분포 바 + 급상승 채널 아바타 스트립), "시계열 추이"(영상 시계열 + YouTube Music 시계열 패널), "점유율 · 리포트"(카테고리 점유율 추이 + AI 브리핑). 전역 검색 모달(`/`, `⌘K`)이 로드된 모든 카드를 클라이언트에서 검색하고(한글 초성 검색 포함), 토스트·오프라인 배너·영역별 오류 경계·스켈레톤 로딩·단축키가 셸을 완성한다. 서브 화면·모달·선택 추이 차트는 `React.lazy()` 청크라 recharts/react-markdown이 홈 번들에 실리지 않는다. 백엔드 `/api/*` 계약만 소비하며, 게이트는 `npx tsc --noEmit && npm run test && npm run build`다(순수 모듈 router / search / format / lastVisit / bookmarks의 vitest 단위 테스트 54개).
+### 1. 범위와 실행 환경
 
-### 2. 구성요소
-| 구성요소 | 경로 | 목적 |
-|---|---|---|
-| 앱 셸 | `frontend/src/App.tsx` | 톱바(`#/` 로고 링크, `role="tablist"` `.nav-tabs` 상단 메뉴, 상태 "수집 HH:MM · 다음 N분 후" — `capturedAt`이 2시간 이상 묵으면 `.last-at.stale`의 "N시간 지연" —, 검색/새로고침/테마/단축키 버튼). `view`/`focus`/`selected`/`chart`는 전부 해시 라우트에서 파생한다(`useRoute` — 사용자 동작은 `navigate`, 선택 영상이 새 데이터에서 사라진 정정은 `replace`). `/api/home` 로드(60초 silent 폴링 + 세대 가드). 수동 새로고침은 silent(화면 유지, 버튼 스피너)이고 결과를 토스트로 알린다. `cardById` 맵(첫 등장 우선 — top10 카드가 `rankHistory`를 유지, 차트 밖 관심 영상은 저장본으로 `rank 0` 복원)이 URL의 `v`·검색 선택·클라이언트 행을 해석한다. 타일 클릭은 `selectFromRow(row)`(chart 행이면 `music`·`chartId` 전달 → `?v=…&c=<chartId>`), 관심 타일은 `selectBookmarked`(저장된 `music`/`chartId` 복원). 클라이언트 행 `bookmarks`("내 관심 영상", rank 0은 메타 "지금은 차트 밖")·`since`("지난 방문 이후 새로 뜬 영상", `lastVisit.visit`로 세션당 1회 계산)·퀴즈 행이 서버 행 앞에 온다. `focusRow` 메모가 `top10` kind를 재사용해 TOP 20 빅넘버 뷰 렌더(폴링으로 주제 소실 시 URL을 홈으로 정정). `CategoryBar` 선택 → `cat-<id>` 이동. 관심 토글/공유(Web Share → 클립보드) + 토스트. 오프라인 → 온라인 복귀 시 재폴링. `useShortcuts` 단축키(모달 열림 시 비활성). `document.title`은 화면을 따른다. 서브 화면·모달·`SelectedTrend`(`route.chart` 전달)는 `Suspense` + `ErrorBoundary` 안의 `lazy()`. 서브 화면 패널 `panelKey` 리마운트 |
-| API 클라이언트 | `frontend/src/api.ts` | `fetchJson`/`postJson`과 백엔드 계약의 `{error}` 본문·`status`를 싣는 `ApiError` |
-| 히어로 | `frontend/src/components/Hero.tsx` | 넷플릭스식 빌보드 — 기본은 전체 1위, 타일 선택 시 그 카드의 제목·카테고리 칩(`.hero-cat`)·간단한 소개 `description`(`.hero-desc`)·YouTube 링크·"홈 화면으로" 해제 버튼으로 전환. 표시 중인 카드에 `tags.comment`가 있으면 AI 한 줄 분석(`.hero-ai` — "AI" `.ai-chip` 텍스트 칩 + `tags.comment`)을 렌더. 순위 라벨은 "급상승 N위", 차트 유래(`music`)면 "YouTube Music 차트 N위", rank 0 관심 영상이면 "지금은 차트 밖 · 관심 영상". 메타 줄에 "N시간 전 업로드"(`formatRelative(publishedAt)`)를 더하고 조회수/좋아요가 0이면 숨긴다. `.hero-info` 블록은 `videoId` key라 전환마다 `hero-in` 페이드/슬라이드가 재생되고 `.hero-bg`는 28초 느린 줌(둘 다 `prefers-reduced-motion`에서 0). maxres 배경 `img` + videoId 단위 `onError` 폴백, 차트인 시간, NEW 칩. 액션: 보러가기 CTA(`music` prop 분기 — 차트 유래는 `musicUrl` + "▶ YouTube Music에서 듣기", 그 외는 `youtubeUrl` + "▶ 보러가기"), 관심 토글(`.btn-icon`, `aria-pressed`, 저장 시 채운 아이콘 + "저장됨"), 공유(`.btn-icon`), 퀴즈/해제 |
-| 인사이트 칩 | `frontend/src/components/InsightChips.tsx` | `/api/home`의 규칙 기반 인사이트 문자열(LLM 미사용) |
-| 스트립 행 | `frontend/src/components/Row.tsx` | 스크롤 스냅 스트립 + hover 화살표. `Tile`/`TopTile`(큰 순위 숫자, `-webkit-text-stroke`) — 통계 줄은 상시 표시하고 `TopTile`은 그 오른쪽에 `card.rankHistory`(2점 이상) 기반 `Sparkline`을 그린다. 채널 줄에 업로드 경과 칩(`.age`, `formatRelative(publishedAt)`, 모르면 생략). `RankChip`은 `rank <= 0`(차트 밖 관심 영상)이면 숨긴다. `limit` prop으로 표시 절단(top10 행은 20개 운반, 홈은 10개 표시). `meta` prop으로 행별 통계 줄 대체(관심 행은 "지금은 차트 밖"). 지연 렌더 — `eager`가 아니면 `IntersectionObserver`(`rootMargin 600px`)가 뷰포트 근접을 알릴 때까지 제목 + `SkeletonTiles`만 렌더(관찰자 API가 없으면 즉시). 제목 옆 힌트 칩(topic/vibe "AI 태깅 · 추정", accel "시간당 증가 기준", new "기준선에 없던 신규 차트인", climb "순위 상승폭 기준", spotlight "공식 채널 인기 영상", chart "YouTube Music 공식 차트"). 좌상단 순위 칩(`.tile-rank`, rank <= 3이면 액센트 스타일 — 분야 행은 분야 내 순위, 나머지 행은 전체 순위). 타일 hover/focus는 350ms 지연 후 `PreviewCard` 팝오버를 연다 — 정밀 포인터 전용(`(hover: hover) and (pointer: fine)`, 호출 시점 평가). 배지 — `baseline === null`이면 미렌더, `prevRank === null`이면 NEW, `delta`는 ▲/▼, `delta === 0`이면 "–"(`badge same`), `viewsPerHour > 0`이면 "+N/시" |
-| 사이드바 | `frontend/src/components/Sidebar.tsx` | 홈 행에서 파생된 넷플릭스식 좌측 주제 목록(`rowKey`/`sideLabel`, 퀴즈 행 제외 — 데이터 있는 주제만 표시)을 `GROUPS` 섹션 헤더(`.side-head`: 랭킹(top10/accel/new/climb)/YouTube Music(chart)/AI 추천(topic/vibe — vibe 라벨은 힐링/도파민)/분야/국가/채널(spotlight — 라벨은 " 인기 영상" 제거: AWS/Anthropic/OpenAI). chart 라벨은 "YouTube Music · " 접두 제거)로 묶는다. 선택 시 그 주제의 TOP 20 포커스 뷰, "홈"으로 해제. 1024px 미만에서는 가로 칩 바로 전환(헤더 숨김, 그룹 가로 배치) |
-| 채널 스트립 | `frontend/src/components/ChannelStrip.tsx` | "지금 뜨는 채널" — `HomeData.channels` 기반 원형 아바타 카드 스트립(힌트 "급상승 기여 · 합산 조회수 기준"). 급증 행 뒤에 삽입(급증 행이 없으면 top10 뒤). 카드 클릭 시 채널 YouTube 페이지 새 탭. `subscribers === null`이면 "구독자 비공개" 표기 |
-| 미리보기 팝오버 | `frontend/src/components/PreviewCard.tsx` | 넷플릭스식 타일 미리보기 — `createPortal`로 `document.body`에 렌더(스트립 overflow에 안 잘림), `position: fixed`, 시각 전용(`pointer-events: none`), 폭 340(뷰포트 클램프), `max-height: min(392px, 100vh - 16px)`. 썸네일·제목·메타(채널 · 분야 · "N시간 전 업로드" · 조회 · 좋아요 — 0인 조회/좋아요는 생략)·`description`(`.pv-desc`)·"AI 브리핑" `.ai-chip` 라벨 + `tags.comment`(`.pv-ai`)·태그 칩. 닫힘: mouseleave/blur, 캡처 단계 window scroll, resize, Escape, 폴링으로 hover 중 카드 소실 시 |
-| 퀴즈 모달 | `frontend/src/components/QuizModal.tsx` | 3문항 선택지 4/3/3(mood 힐링/도파민/지식/감동, time 낮/심야/출퇴근길, style 몰입/가볍게/같이 보기 — 백엔드 튜플과 문자열 정확 일치) → `POST /api/quiz` → 유형명 + 홈 행 상단에 `kind='quiz'` 행 삽입 |
-| 테마 모달 | `frontend/src/components/ThemeModal.tsx` | `src/themes.ts` 기반 10종 스와치 |
-| 선택 콘텐츠 추이 | `frontend/src/components/SelectedTrend.tsx` | 히어로 바로 아래 "선택한 콘텐츠 추이" 패널(lazy) — `useVideoHistory(videoId, 168, chartId)`로 선택 카드의 순위/조회수 차트. `chartId` prop(`route.chart` — YouTube Music 차트 행에서 고른 곡)이 있으면 `/api/charts/{chartId}/videos/{videoId}/history`를 읽어 `maxRank 20` + 차트 적재 안내로 그린다(빈 영상 시계열 대신). 시계열 없으면 안내(전체 Top30 진입 영상 — 또는 그 차트에 오른 곡 — 만 기록) |
-| 시계열 차트 | `frontend/src/components/HistoryCharts.tsx` | 공용 순위+조회수 `LineChart` 쌍 + 로그/선형 토글 + `maxRank` prop(기본 30 — 순위 Y축 도메인) — `SelectedTrend`·`VideoSeriesPanel`·`ChartSeriesPanel`이 렌더(삭제된 `DetailModal.tsx` 대체). 선택적 `windowHours` 모드는 X축을 [지금-기간, 지금] 숫자 시간축에 고정하고(`bucketMs`/`formatMsKst`, 6등분 ticks, 48h 초과 시 M/D 눈금), 2시간 초과 공백에 null 브레이커를 넣어 선을 끊으며, `.coverage-note`("적재 N시간분 (X ~ Y)" — N은 실제 포인트 수, 패널별 `coverageNote` 문구 덧붙음)를 표시한다 |
-| 영상 시계열 패널 | `frontend/src/components/VideoSeriesPanel.tsx` | "시계열 추이" 화면 패널 — `/api/trending?scope=all` 기반 영상 셀렉터 + `PeriodToggle`(24/168/720시간, 기본 168) 시계열 차트. 구 추이 분석 탭 흐름 복원 |
-| 차트 시계열 패널 | `frontend/src/components/ChartSeriesPanel.tsx` | "시계열 추이" 화면의 "YouTube Music 시계열" 패널 — `/api/home`의 chart 행 목록으로 차트+곡 셀렉터 구성(차트 전환 시 선택 곡이 없으면 그 차트 1위로 재설정). `/api/charts/{chartId}/videos/{videoId}/history?hours={24\|168\|720}`(기본 168, `PeriodToggle`)로 조회해 `HistoryCharts maxRank={20}`으로 렌더. 선택 곡의 "YouTube Music에서 듣기" 링크(`.music-link`) 포함. 다른 패널과 동일한 세대 가드 |
-| 기간 토글 | `frontend/src/components/PeriodToggle.tsx` | 시계열 패널들과 `TrendsPanel`이 공유하는 알약 토글(`.period-toggle`/`.period-btn`, `role="group"`) — 기본 `PERIODS` 24시간/일주일/한 달 = 24/168/720시간, `periods` prop으로 교체 가능 |
-| 시계열 훅 | `frontend/src/useVideoHistory.ts` | 세대 가드 포함 시계열 로드 훅 — `useVideoHistory(videoId, hours = 168, chartId = null)`. `chartId`가 있으면 `/api/charts/{chartId}/videos/{videoId}/history`(YouTube Music 곡별 포인트), 없으면 `/api/videos/{id}/history`. `SelectedTrend`·`VideoSeriesPanel`이 공유 |
-| 웹폰트 | `frontend/src/assets/fonts/` + `styles.css` `@font-face` | 나눔스퀘어 woff2 3종 자체 호스팅(R=400, B=500-700, EB=800-900), `font-display: swap`, `font-family` 스택 최우선. Vite가 해시 자산으로 번들(네이버 나눔글꼴 라이선스 — 임베딩 허용) |
-| PWA | `frontend/public/`(`manifest.webmanifest`, `sw.js`, `icons/`) + `index.html` | 홈 화면 설치형(아이폰/아이패드 중심): standalone `ko` 매니페스트(theme/background `#0b0b12`, 192/512 아이콘 + 512 maskable, 180 apple-touch — 사전 생성한 그라디언트+상승 바 PNG), `apple-mobile-web-app-*` 메타, `viewport-fit=cover`, `load` 후 서비스 워커 등록, 링크 미리보기·검색용 `<meta name="description">`, 런처 길게 누르기 메뉴용 매니페스트 `shortcuts` 2종(`/#/series`, `/#/trends`). `sw.js`는 보수적 전략 — `/assets/`·`/icons/`는 cache-first(해시 자산), 내비게이션은 network-first + 오프라인 시 캐시 셸 폴백(index no-cache 배포 전략 보존), `/api/*`는 미캐시, `skipWaiting`+`clients.claim` |
-| 추이 패널 | `frontend/src/components/TrendsPanel.tsx` | 점유율 스택 `AreaChart` + 진입/이탈 `BarChart` — 커스텀 `periods` prop의 `PeriodToggle`(48/168/720, 기본 48h). 응답 `stepHours > 1`이면 "N시간 간격 샘플" 표기. categories와 trend 로드 effect 분리 — 기간 토글 시 카테고리 재요청·패널 전체 플래시 없음 |
-| 브리핑 패널 | `frontend/src/components/BriefPanel.tsx` | POST 대신 `GET /api/brief/stream` 소비(fetch + `ReadableStream` SSE 파싱 — POST 계약은 불변, 프론트만 미사용). 파이프라인 트레이스 UI(`.brief-steps` — 실행 중 ⋯/완료 ✓/실패 ✗ + ms), 델타는 `requestAnimationFrame` 배칭으로 마크다운 재파싱 빈도 제한, in-band `error` 시 부분 결과 경고(`.brief-error`), 503이면 패널 잠금 유지. react-markdown 렌더 |
-| 모달 셸 | `frontend/src/components/Modal.tsx` | 공통 셸 — 배경 클릭/Escape로 닫기, 포커스 트랩. 선택적 `className` 변형(검색 모달은 `search-modal`로 넓은 상단 정렬 박스) |
-| 계약 타입 | `frontend/src/types.ts` | `Card`/`HomeCard`/`HomeRow`/`HomeHero`/`HomeData`/`QuizAnswers`/`QuizResult` + `Category`/`HistoryPoint`/`TrendBucket`/`Loadable`/`ChannelStat`(파생 필드 nullable, `TrendBucket.entered`/`exited`는 `number \| null`로 확장 — 첫 버킷은 null, `description`·`Tags.comment`는 optional — 각 필드 도입 이전 스냅샷/태그 버킷에는 없음. `RowKind`에 `new`/`climb`/`chart`/`spotlight`/`vibe`/`region` 포함(`age` 삭제) + 클라이언트 행 `bookmarks`/`since`, `HomeRow`는 optional `regionCode`/`chartId`/`spotId` 운반. `HomeData.channels`는 `ChannelStat[] \| null`이고 `subscribers`는 `number \| null`. `RankPoint`·`HomeCard.rankHistory?` — top10 앞 10개 카드에만, `[]`는 기록 없음, 부재는 미제공. `CategoryShare`·`HomeData.categoryShares?` — optional, 구버전 백엔드에는 없어 바를 생략) |
-| 포매팅 | `frontend/src/format.ts` | `formatCount`(만/억 축약), `formatTsKst`(UTC 시 버킷 → KST 벽시계), `formatClockKst`(ISO → KST HH:MM), `formatRelative`(ISO → 방금/N분 전/N시간 전/N일 전/N주 전/N개월 전/N년 전. 비정상·미래 입력은 빈 문자열), `minutesToNextCollection`(다음 UTC 정시까지 분, 1~60 — 수집은 정각이라 타임존 계산 불필요), `hoursSince`(ISO 시각 이후 경과 정수 시간, 비정상은 0), `youtubeUrl`, `musicUrl`(`music.youtube.com/watch`) |
-| 테마 상태 | `frontend/src/theme.ts` | `documentElement.dataset.theme` + localStorage `yt-theme` 기반 `getTheme`/`setTheme`. 첫 페인트는 `index.html` 부트스트랩 스크립트가 처리 |
-| 차트 색 | `frontend/src/chartColors.ts` | 테마 무관 고정 8색 팔레트(슬롯 귀속) — recharts는 SVG fill/stroke에 CSS `var()`를 안정적으로 반영하지 않는다. `CategoryBar`도 같은 정의 순서 슬롯을 재사용한다 |
-| 해시 라우터 | `frontend/src/router.ts` | `Route = {view, focus, video, music, chart}`. `parseHash`(허용 목록 검증 — 알 수 없는 경로는 홈, `v`는 `^[A-Za-z0-9_-]{5,20}$`, `c`는 `^[a-z][a-z0-9-]{0,19}$`이며 `m=1`처럼 유효한 `v`가 있을 때만 인정, chart id는 `music`을 함의, 서브 화면은 `v`/focus 무시, 손상 퍼센트 인코딩 내성) / `buildHash`(왕복 보존 — chart가 있으면 `c`, 아니면 music일 때 `m=1`) / `useRoute`(`hashchange` 구독. `navigate`는 히스토리 push, `replace`는 `history.replaceState`) |
-| 검색 색인 | `frontend/src/search.ts` | `indexHome(data, extraRows)`가 모든 행의 카드를 `videoId`로 유일화(출처 = 행 제목, `music`은 chart 행에만 있을 때 참, chart 행이면 `chartId`)하고 정규화 문자열(소문자·공백 제거)과 초성 열을 만든다. `searchCards`는 제목 접두 4 > 제목 3 > 채널 2 > 분야/태그 1(자음만 있는 질의는 초성 열과 대조), 동점은 전체 순위 → 제목순. `SEARCH_LIMIT = 20` |
-| 관심 영상 저장소 | `frontend/src/bookmarks.ts` | localStorage `yt-bookmarks`(최대 50, 최신 우선. `{videoId, title, channel, thumbnail, category, music, chartId, savedAt}`), `toggleBookmark(card, music, chartId)`/`removeBookmark`, `parseBookmarks`(손상 항목 제거), `useBookmarks`는 `useSyncExternalStore`(같은 탭 커스텀 이벤트 + 다른 탭 `storage` 이벤트. 원본 문자열로 스냅샷을 캐시해 변화 없으면 재렌더 없음). 모든 저장소 접근은 try/catch |
-| 지난 방문 기억 | `frontend/src/lastVisit.ts` | localStorage `yt-seen` — 2세대(이번 방문 `at/ids`, 그 전 방문 `prevAt/prevIds`). `visit(prev, ids, now)`가 비교 기준과 저장할 기록을 돌려준다(`SEEN_REFRESH_MS` = 30분 안의 재로드는 기록을 `null`로 — 새로고침이 "지난 방문 이후" 행을 지우지 않고 그 전 방문과 비교). `diffNew(baseline, ids)` — 첫 방문(기준 없음)은 `[]` |
-| 공유 | `frontend/src/share.ts` | `share({title, text, url})` → Web Share API가 있으면 시스템 공유(`AbortError`는 취소 — 오류 아님), 없으면 `navigator.clipboard.writeText` → 결과 `shared`/`copied`/`cancelled`/`failed`. `appLinkFor(hash)`가 딥링크(`origin + pathname + hash`)를 만든다 |
-| 토스트 | `frontend/src/toastContext.ts`, `frontend/src/components/ToastProvider.tsx` | `useToast().toast(text, kind)`(종류 `info`/`success`/`error`, Provider 밖에서는 no-op). 최대 3개 스택, 4초 자동 소멸, 클릭으로 닫기, `role="status" aria-live="polite"`. `main.tsx`의 최상위 `ErrorBoundary` 안에 마운트 |
-| 온라인 상태 | `frontend/src/useOnline.ts` | `navigator.onLine` + `online`/`offline` 이벤트 — `.offline-banner`와 재연결 토스트 + 재폴링을 구동 |
-| 키보드 단축키 | `frontend/src/useShortcuts.ts`, `frontend/src/components/ShortcutsModal.tsx` | 단일 목록 `SHORTCUTS`(`/`·`⌘K`/`Ctrl+K` 검색, `1`/`2`/`3` 화면, `r` 새로고침, `t` 테마, `?` 도움말, Esc 닫기)를 도움말 모달이 렌더. 입력 중·모달 열림 시 무시 |
-| 오류 경계 | `frontend/src/components/ErrorBoundary.tsx` | 화면·패널 단위 클래스 경계 — `getDerivedStateFromError` + `resetKey` 변경 시 `getDerivedStateFromProps`로 초기화(`componentDidUpdate`의 `setState` 없음). 폴백은 "다시 시도" 버튼이 있는 `.state-message`. 오류는 `console.error`에만 |
-| 스켈레톤 | `frontend/src/components/Skeleton.tsx` | `HomeSkeleton`(히어로 + 칩 + 사이드바 + 행. sr-only 문구가 있는 `role="status"`), `RowSkeleton`/`SkeletonTiles`(`Row`의 지연 자리표시자와 공유), `PanelSkeleton`(Suspense 폴백). `.sk` 시머는 reduced motion에서 정지 |
-| 스파크라인 | `frontend/src/components/Sparkline.tsx` | `RankPoint[]`(null 아닌 점 2개 이상) 위의 64×18 인라인 SVG: 순위 1이 위, 로컬 최소~최대 세로 스케일로 한 계단 변동도 보이게, 첫 점 대비 마지막 점으로 `up`/`down`/`flat` 클래스(색 `--up`/`--down`/`--muted`), 한국어 라벨의 `role="img"` |
-| 분야 분포 바 | `frontend/src/components/CategoryBar.tsx` | `categoryShares` 기반 Top30 세그먼트 바 — 세그먼트 폭 ∝ count, 색은 `categoricalPalette()`의 정의 순서 슬롯(기타 = `var(--muted)`, 비활성), 8% 이상일 때 안쪽 라벨, 아래 범례(좁은 화면에서는 숨김), 활성 분야에 `aria-pressed`, 클릭 → 그 분야 TOP 20 포커스 뷰 |
-| 맨 위로 | `frontend/src/components/BackToTop.tsx` | 600px 이상 스크롤 시 `.fab-top` 표시. reduced motion이 아니면 smooth |
-| 아이콘 | `frontend/src/components/Icons.tsx` | 인라인 SVG 아이콘 세트(검색·새로고침·팔레트·북마크·공유·위 화살표·키보드·닫기) — `currentColor`, `aria-hidden` |
-| 검색 모달 | `frontend/src/components/SearchModal.tsx` | 검색 색인 위의 콤보박스(`aria-activedescendant`가 있는 `role="combobox"` 입력, `role="listbox"` 결과, ↑/↓/Enter 이동, 활성 행 스크롤 인 뷰, 결과 수 live). 마운트 한 프레임 뒤 입력창으로 포커스(셸이 먼저 다이얼로그에 포커스). 결과 선택 시 모달을 닫고 히어로에 카드 선택(music·chart id는 항목 또는 일치하는 관심 영상에서) |
-| 단위 테스트 | `frontend/src/*.test.ts`(vitest 5, `npm run test`) | 순수 모듈 테스트 54개 — `router`(파싱/조립 왕복, `v`/`c` 검증, 서브 화면의 선택 무시), `search`(정규화/초성/순위/상한), `format`(상대 시간, 다음 수집 분, KST), `lastVisit`(2세대 방문 의미론), `bookmarks`(손상 항목 파싱, 토글/상한/순서, 저장소 없는 메모리 폴백과 `persisted=false`) |
+React 19, Vite, TypeScript로 홈·영상 탐색·비교 분석·시계열 추이·점유율/리포트의 다섯 화면을 구성한다. 관심 보관함은 탐색의 `savedOnly` 모드이며 별도 라우트가 아니다. 기존 백엔드 API를 사용하고 서버 계정이나 북마크 동기화는 도입하지 않는다.
 
-### 3. 주요 결정
-- 화면 상태의 단일 원천은 URL 해시다([ADR-003](../decisions/ADR-003-hash-url-state-and-local-personalization.md)): `view`·사이드바 `focus`·선택 카드(`v`)·그 출처(`m=1` 뮤직 / `c=<chartId>` 차트)를 `src/router.ts`가 `location.hash`에서 파싱하고, 모든 사용자 동작은 navigate(`location.hash = …` → `hashchange`)하므로 라우터 라이브러리 없이, 서버 측 SPA 폴백이나 CloudFront no-cache index 전략을 건드리지 않고(프래그먼트는 서버에 도달하지 않는다) 뒤로/앞으로·새로고침·공유 링크가 동작한다. 히스토리 항목을 남기면 안 되는 정정 — 선택 영상·포커스 주제가 새 데이터에서 사라진 경우 — 은 `replace`를 쓴다. URL 값은 신뢰하지 않는다: 화면은 허용 목록, `v`/`c`는 정규식 검증. 상단 메뉴는 여전히 라운드 세그먼트 박스다(`.nav-tabs` 999px 알약 컨테이너, 활성 탭은 `var(--accent)` 채움 + `color: var(--on-cta)` — `--on-accent`는 neon-hunter accent 위에서 AA 미달이라 쓰지 않는다. `role="tablist"`). 전환 시마다 최상단으로 스크롤하고 서브 화면은 `.page` 컨테이너에 렌더한다. 홈 화면은 `GET /api/home` 응답 하나로 조합되고, 클라이언트가 만드는 행은 `bookmarks`·`since`·`quiz`다.
-- 타일 클릭은 모달이 아니라 콘텐츠 선택이다(`DetailModal.tsx` 삭제): `App.tsx`가 `selected` 상태를 들고, 히어로가 선택 카드의 넷플릭스식 빌보드로 바뀌며, 페이지가 최상단으로 스크롤되고, 히어로 바로 아래 "선택한 콘텐츠 추이" 패널(`SelectedTrend`)이 나타난다. "홈 화면으로"가 선택을 해제해 전체 1위로 되돌린다.
-- 카드의 optional 필드는 우아하게 강등된다: `description` 없는 카드(도입 이전 스냅샷)나 `tags.comment` 없는 카드(도입 이전 태그 버킷)는 해당 팝오버/히어로 줄만 생략한다 — 플레이스홀더 없음.
-- 사이드바는 조회가 아니라 파생이다: 주제 목록이 홈 행 자체에서 나오므로(`rowKey`/`sideLabel`) 데이터 있는 주제만 나타나고 추가 요청이 없다. 포커스 뷰는 `top10` kind를 재사용해 TOP 20 빅넘버로 렌더하고, 폴링으로 포커스 주제가 사라지면 메모된 `focusRow`가 null이 되어 effect가 홈으로 복귀시킨다.
-- 서비스 워커는 의도적으로 보수적이다: 불변 해시 자산(`/assets/`, `/icons/`)만 cache-first이고, 문서는 network-first에 오프라인일 때만 캐시 셸을 쓰며, `/api/*`는 절대 캐시하지 않는다 — index no-cache 배포 전략과 데이터 신선도가 그대로 유지된다. `sw.js`/`manifest.webmanifest` 자체도 백엔드가 no-cache로 서빙해 낡은 워커 고착을 막는다.
-- 타일 미리보기는 인라인 확장이 아니라 body 포털 팝오버다: 타일은 상시 통계 줄과 클릭 동작을 유지하고(팝오버는 `pointer-events: none`), 터치 탭은 트리거하지 않으며(정밀 포인터 미디어 쿼리), scroll/resize/Escape·폴링에 의한 카드 소실 시 닫아 낡은 앵커 좌표를 피한다.
-- `/api/home`은 활성 화면과 무관하게 60초마다 silent 모드로 폴링한다. 요청 시점에 캡처한 세대 토큰(시퀀스 ref)이 늦게 도착한 응답을 폐기하고, silent 폴링 실패는 오류 표시 대신 기존 화면을 유지한다. 비동기 fetch 후 setState 하는 코드를 추가할 때 이 세대 토큰 레이스 가드 패턴을 유지한다.
-- 로딩/오류/준비 상태를 판별 유니온(`HomeState`)으로 모델링한다 — 불리언 플래그 조합을 쓰지 않는다.
-- `ApiError`는 백엔드의 한국어 `error` 메시지를 그대로 노출하고, 폴백도 로컬 한국어 문구다.
-- KST 변환은 Date를 +9h 이동한 뒤 `getUTC*` 접근자로 읽는다 — 조회자의 로컬 타임존과 무관하게 동일하게 렌더된다.
-- 새로고침은 홈 재로드 + `panelKey` 증가로 세 화면의 패널(영상 시계열, 카테고리 점유율 추이, AI 브리핑)을 모두 리마운트한다 — 이 패널들은 폴링 대상이 아니고 수동 새로고침 때만 재조회한다.
-- 테마는 CSS 변수 세트다: `styles.css`의 `[data-theme]` 10종이 단일 진실이다(기본 `neon-hunter`, 라이트는 `cotton-candy`). `src/themes.ts`의 스와치와 `index.html` 부트스트랩의 유효 id 목록을 함께 동기 유지한다. 구버전 localStorage 값은 부트스트랩에서 마이그레이션한다: `dark` → `neon-hunter`, `light` → `cotton-candy`.
-- 차트 색은 테마 시스템을 우회한다 — recharts SVG가 CSS `var()`를 받지 못하므로 `chartColors.ts`의 고정 팔레트를 쓴다.
-- react-markdown에 `rehype-raw`를 추가하지 않는다 — LLM 출력의 raw HTML 렌더는 XSS 경로다.
-- 개인화는 클라이언트 한정이다(ADR-003): 관심 영상(`yt-bookmarks`)과 지난 방문 기준(`yt-seen`)이 테마(`yt-theme`) 옆 localStorage에 있다 — 계정·동기화 없음. 모든 저장소 접근을 try/catch로 감싸 프라이빗 모드·저장 차단 환경에서는 메모리 동작으로 강등된다. 차트 밖 관심 영상은 저장본으로 `rank 0`으로 복원되고 UI는 "지금은 차트 밖"으로 읽는다(순위 칩·조회수 없음, 히어로 라벨 "지금은 차트 밖 · 관심 영상"). 관심 영상은 `music`/`chartId` 출처를 기억해 다시 열 때 올바른 링크와 시계열을 복원한다.
-- YouTube Music 차트 행에서 고른 곡은 급상승 영상이 아니라 차트 선택이다: `selectFromRow`가 해시에 `c=<chartId>`를 넣고, 히어로는 "YouTube Music 차트 N위"로 표기하며 YouTube Music으로 링크하고, `SelectedTrend`는 (대개 비어 있는) 영상 시계열 대신 차트 시계열(`/api/charts/...`, `maxRank 20`)을 읽는다.
-- "지난 방문 이후" 행은 직전 로드가 아니라 직전 방문과 비교한다: `lastVisit.visit`이 2세대를 들고 30분 안의 재로드를 같은 방문으로 보므로 새로고침에도 행이 남는다. 첫 방문은 기준이 없어 아무것도 보이지 않는다.
-- 코드 분할이 홈 번들을 작게 유지한다: `VideoSeriesPanel`·`ChartSeriesPanel`·`TrendsPanel`·`BriefPanel`·`SelectedTrend`와 모든 모달은 `Suspense`(스켈레톤 폴백)와 영역별 `ErrorBoundary` 안의 `React.lazy()` 청크라 recharts(약 340KB minified)·react-markdown(약 157KB)은 해당 화면이 열릴 때만 로드된다. 초기 청크는 약 233KB다. `react-is`는 recharts의 peer dependency라 `package.json`에 명시한다(`npm install --legacy-peer-deps`가 이를 빼먹으면 빌드가 실패한다).
-- 화면 아래 행은 지연 렌더된다: `Row`는 `IntersectionObserver`(600px 마진)가 근접을 알릴 때까지 제목 + 스켈레톤 타일만 보여준다. 서버 행 앞 2개와 모든 클라이언트 행은 `eager`라 첫 화면은 즉시 그려지고, 30행 × 20타일이 한 번에 마운트되지 않는다.
-- 로딩은 문장이 아니라 스켈레톤이다: `HomeSkeleton`이 최종 레이아웃(히어로·칩·사이드바·행)을 본뜨고 `role="status"`로 한 번만 알린다. 수동 새로고침은 화면을 유지하고 토스트로 결과를 알린다.
-- 검색은 이미 로드된 홈 데이터 위의 클라이언트 검색이다(엔드포인트 없음): 즉시 반응하고 오프라인에서도 동작하며 한글 초성 질의를 지원한다. 결과는 타일 클릭과 같은 라우트 이동으로 히어로에 열린다.
-- 피드백 표면은 공유된다: 관심/공유/새로고침/재연결/지난 방문 메시지를 위한 `ToastProvider` 하나(aria-live polite, 최대 3), `useOnline`이 구동하는 오프라인 배너, 차트/마크다운 렌더 실패를 나머지 페이지에서 격리하는 `ErrorBoundary`.
-- 시간 맥락은 상대적이다: 타일·팝오버·히어로가 "N시간 전 업로드"(`formatRelative`)를 보이고, 톱바는 다음 정시 수집 카운트다운 또는 스냅샷이 2시간 묵으면 지연 경고(`.last-at.stale`)를 보인다 — 수집이 UTC 정각이라 카운트다운에 타임존 변환이 필요 없다.
-- 프론트 게이트는 컴파일 + 단위 테스트 + 빌드다(`npx tsc --noEmit && npm run test && npm run build`). vitest가 순수 모듈(router, search, format, lastVisit)을 덮고, UI 동작 검증은 백엔드 테스트와 스모크가 담당한다.
+Node.js 허용 버전은 [package.json](../../frontend/package.json)을 따른다. 저장소 [.nvmrc](../../.nvmrc)는 Node.js 22를 선택한다. 모듈 규칙은 [frontend/CLAUDE.md](../../frontend/CLAUDE.md), 화면 표현과 상호작용은 [ui.md](ui.md)에 정리한다.
 
-### 4. 코드 포인터
-- `frontend/src/App.tsx` — 톱바와 `VIEWS`/`view` 전환, 60초 폴링 + 세대 가드, 선택 카드 상태, 모달 상태, 패널 리마운트
-- `frontend/src/api.ts` — fetch 래퍼와 오류 계약
-- `frontend/src/components/Row.tsx`, `frontend/src/components/PreviewCard.tsx` — 스트립/타일/순위 칩/배지 렌더와 hover 팝오버
-- `frontend/src/components/Sidebar.tsx`, `frontend/src/components/ChannelStrip.tsx` — `rowKey`/`sideLabel`/`GROUPS`, 주제 목록·포커스 선택, 급상승 채널 스트립
-- `frontend/src/components/BriefPanel.tsx` — SSE 스트림 소비와 파이프라인 트레이스
-- `frontend/src/components/TrendsPanel.tsx`, `frontend/src/components/HistoryCharts.tsx`, `frontend/src/components/ChartSeriesPanel.tsx` — 차트 구성
-- `frontend/src/useVideoHistory.ts` — 공용 세대 가드 시계열 로드 훅
-- `frontend/src/theme.ts`, `frontend/src/themes.ts`, `frontend/src/styles.css`, `frontend/index.html` — 테마 시스템과 마이그레이션 부트스트랩
-- `frontend/src/types.ts` — API 계약 타입
-- `frontend/src/router.ts`, `frontend/src/search.ts`, `frontend/src/bookmarks.ts`, `frontend/src/lastVisit.ts`, `frontend/src/share.ts` — 해시 라우팅, 검색 색인, localStorage 개인화, 공유
-- `frontend/src/components/SearchModal.tsx`, `frontend/src/components/CategoryBar.tsx`, `frontend/src/components/Sparkline.tsx`, `frontend/src/components/Skeleton.tsx` — 검색 UI, 분야 분포 바, 순위 스파크라인, 스켈레톤
-- `frontend/src/components/ToastProvider.tsx`, `frontend/src/toastContext.ts`, `frontend/src/components/ErrorBoundary.tsx`, `frontend/src/useOnline.ts`, `frontend/src/useShortcuts.ts` — 토스트, 오류 경계, 온라인 상태, 단축키
-- `frontend/src/*.test.ts` — vitest 단위 테스트
+### 2. 모듈 책임
 
-### 5. 상호 참조
-- 관련 모듈: `frontend/src/`, `backend/app/api/`(계약의 원천 — `/api/home`·`/api/quiz`는 `home.py`)
-- 관련 ADR: [ADR-001](../decisions/ADR-001-trend-radar-single-page-redesign.md) (Trend Radar 단일 페이지 개편 — 범위 제외 결정), [ADR-003](../decisions/ADR-003-hash-url-state-and-local-personalization.md) (해시 URL 상태, localStorage 한정 개인화)
-- 관련 런북: 아직 없음
-- 관련 레이어: [ui.md](ui.md), [api.md](api.md), [infrastructure.md](infrastructure.md)(정적 서빙)
+아래 경로는 `frontend/` 기준이며 함께 나열한 컴포넌트 파일은 `src/components/`에 있다.
 
-Last updated: 2026-09-07
+| 모듈 | 책임 |
+|---|---|
+| `src/App.tsx` | 라우트에서 선택을 파생하고 화면·피드·저장 구독을 조립한다. 이동·저장·공유·비교 동작과 출처별 메타데이터 색인, 보관 영상 상세 복원을 맡는다. |
+| `src/router.ts` | 해시 파싱·검증·생성과 `useRoute`의 이동/교체를 제공한다. 함수형 이동도 지원한다. |
+| `src/explorer.ts` | 필터 정규화, 출처 선택 후 영상 중복 제거, 정규 출처 범위·숫자 순위 정렬, 저장 정보 복원, 출처별 상세와 CSV 행을 만든다. |
+| `src/comparison.ts` | 비교 식별자·상한, 이력 URL·메타데이터, 관측 정규화·요약, 결측 시간과 CSV 행을 만든다. |
+| `src/useComparison.ts` | 선택별 `Loadable<HistoryPoint[]>`, 취소·세대 가드, 개별 재시도와 공통 기간 창을 관리한다. |
+| `src/api.ts`, `src/useHomeFeed.ts` | JSON 요청·오류·제한 시간과 홈 조회를 맡는다. 표시 중·온라인 폴링, 요청 병합·취소, 갱신 실패 시 성공 데이터 보존을 처리한다. |
+| `src/search.ts` | 제목·채널·분야·태그와 한글 초성·겹자음을 검색한다. `rankKind`로 한국 전체·음악 차트·행 내부 순위를 구분한다. |
+| `src/bookmarks.ts`, `src/lastVisit.ts` | 저장 실패 폴백·구독을 포함한 로컬 북마크, 2세대 방문 기준과 신규 영상 계산을 맡는다. |
+| `src/csv.ts`, `src/share.ts` | 공용 CSV 직렬화/다운로드, Web Share·클립보드 폴백과 앱 링크를 제공한다. |
+| `src/components/ExplorerPanel.tsx`, `ExplorerCard.tsx`, `ComparePanel.tsx`, `ComparisonTray.tsx` | 탐색·보관함 조건, 카드/표·페이지, 비교 차트·요약·내보내기와 화면 간 선택 바를 제공한다. |
+| `src/styles.css`, `src/explorer.css`, `src/comparison.css` | 공통 셸·테마와 독립 로드되는 탐색·비교 스타일을 정의한다. |
+
+기존 영상·음악·분야 차트와 브리핑 스트림은 전용 패널을 유지한다. 구성은 [ui.md](ui.md)를 따른다.
+
+### 3. URL과 상태 계약
+
+`Route`는 `view`, `focus`, `video`, `music`, `chart`, `explore`, `compare`, `compareHours`, `compareMetric`을 가진다.
+
+| 범위 | URL 표현과 의미 |
+|---|---|
+| 홈·주제 | `#/` 또는 `#/topic/<rowKey>`. `v=<videoId>`가 히어로를, `c=<chartId>`가 음악 차트 출처를 지정한다. 차트가 없으면 `m=1`로 음악 유래를 보존한다. 홈에서만 적용하며 `c`는 유효한 `v`가 있어야 하고 music을 암시한다. |
+| 기존 분석 | `#/series`, `#/trends`. |
+| 탐색 | `#/explore`와 `q`, `source`, `category`, `momentum`, `sort`, `layout`, `saved`다. `saved=1`이 보관함이다. |
+| 출처 필터 | `all`, `kr`, `music`, `global`, `spotlight` 또는 `chart:<id>`, `region:<code>`, `spotlight:<id>`다. 출처를 먼저 고른 뒤 중복을 제거한다. |
+| 나머지 탐색 조건 | `momentum=all\|rising\|new`, `sort=rank\|velocity\|views\|recent\|saved`, `layout=grid\|table`이다. 입력은 `normalizeExplore`로 검증·정규화하며 기본값은 URL에서 생략한다. |
+| 비교 선택 | `pick=<videoId>` 또는 `pick=<videoId>:<chartId>`를 반복한다. 같은 영상도 차트가 다르면 별개다. 잘못된 ID는 버리고 중복 제거 후 최대 4개로 제한한다. |
+| 비교 기간·지표 | `hours=24\|168\|720`, `metric=views\|gain\|rank`다. 기본 168시간·조회수는 `buildHash`가 생략한다. 다른 화면으로 이동해도 선택·기간·지표는 URL에 남는다. |
+
+```text
+#/?v=video01&c=songs
+#/explore?source=kr&layout=table
+#/explore?saved=1
+#/compare?pick=video01&pick=video01%3Asongs&hours=24&metric=gain
+```
+
+`navigate`는 히스토리를 남긴다. 함수형 업데이트와 동기 갱신되는 라우트 참조가 연속 비교 동작의 선택 손실을 막는다. 검색어 입력과 데이터 정정은 `replace`로 현재 항목을 바꾼다. 뒤로가기·새로고침·공유 링크는 인코딩된 상태를 복원하며 해시는 백엔드로 전송되지 않는다.
+
+페이지 번호와 모바일 필터 펼침은 로컬 UI 상태다. 탐색은 한 페이지에 24개를 표시하며 조건/정렬이 바뀌면 첫 페이지로 돌아가고 결과가 줄면 페이지를 제한한다. 카드/표 전환은 페이지를 유지한다. 기존 분석 패널의 개별 컨트롤도 로컬 상태를 유지한다. 이들을 추가 URL 필드로 설명하지 않는다.
+
+### 4. 요청과 실패 처리
+
+`useHomeFeed(online)`은 `{ home, refreshing, refreshError, reload }`를 반환하고 `reload()` 결과는 `ok`, `error`, `stale`이다. 동시 호출은 진행 중인 요청을 공유한다. 초기 조회 이후 문서가 표시 중이고 온라인일 때만 60초 주기로 폴링한다. 숨김/오프라인에서는 타이머를 멈추며 탭 복귀·재접속 시 필요에 따라 이전 작업을 무효화하고 갱신한다. 정리 시 진행 중 요청을 취소하고 세대를 올린다.
+
+첫 조회 실패는 오류 상태가 된다. 이후 갱신 실패는 마지막 성공 `HomeData`를 보존하고 `refreshError`와 재시도를 제공한다. 수동 새로고침도 피드를 유지하며 토스트로 결과를 알리고 `panelKey`로 분석 패널을 다시 마운트한다. 분석 패널이 홈 폴링에 함께 참여하는 것은 아니다.
+
+JSON 헬퍼는 선택적 `{ signal, timeoutMs }`를 받는다. 기본 제한 시간은 GET 20초, POST 120초이며 본문 읽기까지 포함한다. 외부 취소 사유를 유지하고, 성공 응답의 잘못된 JSON은 오류로 처리하며, 백엔드의 한국어 `error`가 있으면 전달한다. 타이머·리스너도 정리한다. 요청 수명을 소유한 호출부는 signal과 늦은 상태 갱신을 막는 가드를 사용한다.
+
+비교 이력은 선택별로 독립 조회한다.
+
+```text
+GET /api/videos/{videoId}/history?hours={hours}
+GET /api/charts/{chartId}/videos/{videoId}/history?hours={hours}
+```
+
+기간 변경이나 선택 제거는 오래된 요청을 무효화한다. 한 선택을 재시도해도 다른 성공 이력은 유지한다. `BriefPanel`은 JSON 헬퍼 경로의 스트리밍 예외다. `/api/brief/stream`을 직접 읽으며 자체 AbortController·세대 가드·프레임 단위 텍스트 배칭을 사용한다. JSON 제한 시간이 이 스트림에도 적용된다고 설명하지 않는다.
+
+### 5. 출처·결측·로컬 저장
+
+- **순위 출처:** topic/vibe 행은 한국 전체 순위 의미를 유지하고 분야·국가·채널은 해당 행 기준이다. `rankKind='kr'`은 한국 전체, `'chart'`는 음악 차트이며 null을 한국 전체로 승격하지 않는다. 출처별 정렬은 표시 라벨이 아닌 정규 출처 범위를 먼저 보고 숫자 순위를 비교한다. 일반 영상의 장기 이력은 발견한 행과 관계없이 한국 전체 급상승 기준이다.
+- **출처별 메타데이터:** 비교는 기본 탐색 항목, 보관함 항목과 음악 차트별 검색 색인을 조합한다. 상세는 요청한 `chartId`를 따른다. 그 출처가 사라지면 제목·채널·썸네일은 복원할 수 있지만 다른 차트의 현재 수치를 빌리지 않는다. 비교 메타데이터가 없으면 영상 ID와 현재 목록/보관 이력 안내를 표시한다.
+- **null과 0:** 미관측·계산 불가는 null, 실측 0은 0이다. 보관 카드는 내부적으로 `available=false`, `rank=0`을 쓰지만 자리표시용 수치를 현재 실측값으로 표시하거나 내보내지 않는다.
+- **비교 계산:** 관측을 정렬·중복 제거하고 선택 창 안에서 계산한다. 증가량은 그 창의 첫 조회수 관측 기준이며 관측이 한 번이면 null이다. 하향 정정의 음수도 보존하고 결측 시간은 선을 끊는다. 요약은 창 안의 마지막 관측값이며 현재 실시간 순위나 고정 기간 증가율이 아니다.
+- **보관함:** `yt-bookmarks`는 music/chart 출처와 선택적 `categoryId`를 함께 저장하고 최대 50개를 지원한다. 구형 기록은 카테고리 이름으로 조회해 필터링한다. 보관된 음악은 음악 전체·해당 차트 필터에서도 유지한다. UI는 한도에서 기존 항목을 조용히 지우지 않고 추가를 거절한다. 같은 탭과 storage 이벤트를 구독하며 저장 실패는 세션 메모리와 `persisted=false`로 알린다.
+- **오프라인·보관 상태:** 앱 셸을 사용할 수 있으면 `/api/home` 실패 시에도 저장 정보와 상세를 열 수 있다. 이미 받은 데이터도 남을 수 있다. 최신 피드·이력은 네트워크가 필요하며 북마크로 시계열을 만들어내지 않는다.
+- **기타 개인화:** `yt-theme`는 테마, `yt-seen`은 2세대 방문 집합과 30분 동일 방문 기준을 저장한다. 단순 새로고침으로 기준이 사라지는 것을 막는다. 저장소 접근은 예외를 처리하며 보관함 URL 공유는 저장 목록 자체를 전달하지 않는다.
+- **CSV:** 탐색은 현재 페이지가 아닌 전체 필터 결과를 내보낸다. 비교는 성공 이력의 출처/ID, UTC 시각, 모든 지표, 기준 관측/조회 창과 결측 버킷을 내보낸다. 공용 직렬화는 UTF-8 BOM, 인용/CRLF와 외부 문자열의 수식 입력 방어를 적용한다. 결측은 빈 셀, 음수 정정값은 숫자로 유지한다.
+
+### 6. 로딩·표현·PWA 경계
+
+서브 패널·모달·선택 추이는 `React.lazy`, `Suspense`, `ErrorBoundary`를 유지한다. Recharts/react-markdown은 홈 초기 번들에 들어가지 않으며 `react-is`는 명시적 의존성이다. 화면 아래 행은 IntersectionObserver와 스켈레톤으로 지연 렌더하고 eager 행은 즉시 그린다. 렌더 오류는 경계 안에 격리하며 배포 청크 실패는 새로고침 중심으로 처리한다.
+
+셸은 `aria-current` 라우트 링크, 본문 건너뛰기, 데스크톱 메뉴와 모바일 하단 내비게이션을 사용한다. 테마는 자체 호스팅 나눔스퀘어·reduced-motion·safe-area 여백을 포함한 CSS 변수 세트다. 선 색은 `chartColors.ts`, 차트 주변 표현은 테마 변수를 사용한다. 생성 본문은 `react-markdown`/`remark-gfm`으로 읽고 `rehype-raw`는 허용하지 않는다. 컨트롤과 포커스는 [ui.md](ui.md)를 따른다.
+
+워커는 같은 출처의 `/assets/`, `/icons/`를 cache-first로 처리하고 문서 이동은 network-first 후 오프라인일 때 이미 저장된 셸로 폴백한다. `/api/*`는 캐시하지 않는다. 아직 열지 않은 지연 청크까지 오프라인에서 사용할 수 있다고 보장하지 않는다. 설치·워커 갱신·배포 캐시는 별도 PWA 검증 대상이다.
+
+### 7. 검증과 상호 참조
+
+실행 명령은 package scripts를 기준으로 삼고 테스트 개수나 번들 크기는 고정하지 않는다. 지원 Node 런타임을 선택한 뒤 저장소 루트에서 실행한다.
+
+```bash
+cd frontend
+npm run typecheck
+npm run test
+npm run lint
+npm run build
+
+# 브라우저가 설치되어 있지 않으면 먼저 실행한다.
+npx playwright install chromium
+npm run test:e2e
+```
+
+Vitest는 `src/**/*.test.ts`의 상태·데이터·저장·API·CSV 계약을 검증한다. Playwright는 `e2e/`를 사용하며 프로덕션 SPA 빌드 후 새 로컬 Vite preview 서버를 띄운다. 데스크톱/모바일 모두 Chromium이며 휴대전화 에뮬레이션은 실제 iOS Safari 기기 검증이 아니다. 결정적 API/썸네일 fixtures를 사용하므로 AWS/YouTube 인증 정보가 필요 없고 테스트 데이터는 앱에 포함되지 않는다.
+
+브라우저 사례는 URL 복원, 검색·필터·표 보기, 저장·보관 상세, 출처별 비교·부분 재시도, 전체 결과 CSV, 갱신 복구, 기존 화면, 키보드 검색, 반응형 배치와 테마별 주요 버튼 대비를 포함한다. 서비스 워커는 차단한다. **라이브 AWS, 실제 YouTube/Bedrock 응답, 설치형 PWA, 캐시 업그레이드 검증을 대신하지 않는다.** 결과와 실패 스크린샷/trace는 Git에서 제외한다. 기본 preview 포트는 4317이며 `E2E_PORT`로 바꿀 수 있다.
+
+- [프론트 지침](../../frontend/CLAUDE.md), [개발 명령](../../frontend/README.md), [Playwright 설정](../../frontend/playwright.config.ts), [브라우저 사례](../../frontend/e2e/workspace.spec.ts)
+- [UI](ui.md), [API](api.md), [인프라](infrastructure.md)
+- [ADR-003: 해시 상태·로컬 개인화](../decisions/ADR-003-hash-url-state-and-local-personalization.md), [ADR-004: 출처 보존 탐색·비교](../decisions/ADR-004-source-aware-discovery-and-comparison.md)
+
+Last updated: 2026-09-13

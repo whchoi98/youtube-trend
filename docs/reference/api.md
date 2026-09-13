@@ -9,6 +9,8 @@
 ### 1. Overview
 FastAPI router layer exposing read endpoints for trending snapshots and time series, a single-call home composition endpoint and a deterministic taste quiz for the Trend Radar page, plus LLM brief/report endpoints — POST for one-shot generation and an SSE streaming GET (`/api/brief/stream`). Every error response follows the single contract `{"error": <Korean message>}` with a 4xx/5xx status — including validation errors, which are remapped from FastAPI's default 422 detail array.
 
+Exploration and comparison add no backend endpoints: the browser composes `/api/home` and the scoped history APIs, then filters, summarizes and exports locally. The category trending collector keeps up to 20 cards; topic/vibe rows retain KR overall ranks. Client-side JSON deadlines are separate from HTTP error contracts and the SSE stream.
+
 ### 2. Components
 | Component | Path | Purpose |
 |---|---|---|
@@ -51,7 +53,7 @@ FastAPI router layer exposing read endpoints for trending snapshots and time ser
 ### 5. Cross-references
 - Related modules: `backend/app/api/`, `frontend/src/api.ts` (client-side contract)
 - Related ADRs: [ADR-001-trend-radar-single-page-redesign](../decisions/ADR-001-trend-radar-single-page-redesign.md)
-- Related runbooks: none yet
+- Related runbook: [deployment and smoke checks](../runbooks/deploy-production.md)
 - Related layers: [data.md](data.md), [agent-llm.md](agent-llm.md), [frontend.md](frontend.md)
 
 <a id="korean"></a>
@@ -59,6 +61,8 @@ FastAPI router layer exposing read endpoints for trending snapshots and time ser
 
 ### 1. 개요
 급상승 스냅샷·시계열 읽기 엔드포인트, Trend Radar 페이지를 위한 단일 호출 홈 조합 엔드포인트와 결정적 취향 퀴즈, LLM 브리핑/리포트 엔드포인트(단발 생성 POST + SSE 스트리밍 GET `/api/brief/stream`)를 제공하는 FastAPI 라우터 계층이다. 모든 오류 응답은 `{"error": 한국어 메시지}` + 4xx/5xx 단일 계약을 따르며, 검증 오류도 FastAPI 기본 422 detail 배열 대신 이 계약으로 재매핑한다.
+
+탐색·비교를 위해 백엔드 엔드포인트를 추가하지 않는다. 브라우저가 `/api/home`과 출처별 이력을 조합해 필터·요약·내보내기를 처리한다. 카테고리 수집은 최대 20개이며 topic/vibe는 한국 전체 순위를 유지한다. 클라이언트 JSON 제한 시간은 서버 HTTP 오류 계약이나 SSE 수명과 구분한다.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
@@ -102,7 +106,7 @@ FastAPI router layer exposing read endpoints for trending snapshots and time ser
 ### 5. 상호 참조
 - 관련 모듈: `backend/app/api/`, `frontend/src/api.ts`(클라이언트 측 계약)
 - 관련 ADR: [ADR-001-trend-radar-single-page-redesign](../decisions/ADR-001-trend-radar-single-page-redesign.md)
-- 관련 런북: 아직 없음
+- 관련 런북: [배포·스모크](../runbooks/deploy-production.md)
 - 관련 레이어: [data.md](data.md), [agent-llm.md](agent-llm.md), [frontend.md](frontend.md)
 
-Last updated: 2026-09-07
+Last updated: 2026-09-13

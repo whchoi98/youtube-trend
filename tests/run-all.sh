@@ -1,6 +1,6 @@
 #!/bin/bash
 # 하네스 검증 테스트 러너 — Claude Code 훅/구조/시크릿 패턴을 검증한다.
-# backend/tests(pytest 66개)와는 무관하다. 백엔드 테스트는 cd backend && .venv/bin/pytest tests/ -q 로 실행한다.
+# backend/tests의 pytest 검증과는 별개다. 백엔드 테스트는 cd backend && .venv/bin/pytest tests/ -q 로 실행한다.
 # 사용법: bash tests/run-all.sh [test-file-pattern]
 # 예시:   bash tests/run-all.sh           # 전체 실행
 #         bash tests/run-all.sh hooks     # 훅 테스트만

@@ -7,7 +7,7 @@
 ## English
 
 ### 1. Overview
-Security spans three areas: secret supply (single `.env` source pushed to Secrets Manager, values never written anywhere else), origin protection (CloudFront prefix-list SG plus `X-Origin-Verify` shared header), and input/output hygiene (path-traversal guard, external-string laundering for prompts, upstream error bodies kept out of exceptions).
+Security spans three areas: secret supply (single `.env` source pushed to Secrets Manager, temporary transfer files are protected and removed), origin protection (CloudFront prefix-list SG plus `X-Origin-Verify` shared header), and input/output hygiene (path-traversal guard, external-string laundering for prompts, upstream error bodies kept out of exceptions).
 
 ### 2. Components
 | Component | Path | Purpose |
@@ -21,12 +21,14 @@ Security spans three areas: secret supply (single `.env` source pushed to Secret
 | Settings surface | `backend/app/config.py` | Frozen dataclass fed exclusively from environment variables (`YT_API_KEY`, `AWS_BEARER_TOKEN_BEDROCK`, `TABLE_NAME`) |
 
 ### 3. Key Decisions
-- Secret values must never be written to any file or output; `scripts/deploy.sh` is the only push path (`youtube-trends/app` in Secrets Manager) and the CDK template holds a name reference only.
+- API keys stay in the local `.env`, Secrets Manager and runtime injection; deployment uses a mode-600 temporary transfer file with cleanup. Do not commit or log them. The origin-verification token is a separate CloudFront/ALB template value, so generated templates must remain ignored/protected and `synth --quiet` should be used for validation.
 - The `httpx` logger is raised to WARNING (`backend/app/main.py`): at INFO it logs each request's full URL, and the YouTube API key travels in the query string — so key material was leaking into logs until commit 6297da0 blocked it. Same rule as above: secrets never reach any log.
-- Bedrock uses Bearer auth exclusively — no SigV4/IAM policy is granted, because the org SCP denies InvokeModel in this region and the key is issued outside the org.
+- Bedrock calls use the supplied Bearer token. This stack grants no Bedrock invocation policy to the task role and does not establish the issuing account or its permissions.
 - Two-layer origin defense: the prefix list also covers other customers' CloudFront distributions, so the `X-Origin-Verify` shared header is the second, mandatory check.
 - The container runs as non-root user `app` (see `backend/Dockerfile`).
 - Health check (`/healthz`) touches no external dependency, avoiding auth-error amplification during upstream incidents.
+
+- Browser URL fields validate video/chart IDs and limit comparison selection to four. CSV serialization neutralizes formula-like untrusted text; local saved-state failures are reported. These controls do not add server authentication.
 
 ### 4. Code Pointers
 - `scripts/deploy.sh` — `.env` checks and `file://` secret transfer
@@ -38,15 +40,15 @@ Security spans three areas: secret supply (single `.env` source pushed to Secret
 
 ### 5. Cross-references
 - Related modules: `scripts/`, `infra/stacks/`, `backend/app/llm/`
-- Related ADRs: none yet
-- Related runbooks: none yet
+- Related ADRs: [local personalization](../decisions/ADR-003-hash-url-state-and-local-personalization.md), [scoped comparison and CSV](../decisions/ADR-004-source-aware-discovery-and-comparison.md)
+- Related runbooks: [deployment](../runbooks/deploy-production.md), [secret rotation](../runbooks/secret-rotation.md)
 - Related layers: [iac.md](iac.md), [infrastructure.md](infrastructure.md), [agent-llm.md](agent-llm.md)
 
 <a id="korean"></a>
 ## 한국어
 
 ### 1. 개요
-보안은 세 영역에 걸친다. 시크릿 공급(단일 `.env` → Secrets Manager push, 값은 다른 어디에도 기록 금지), 오리진 보호(CloudFront prefix list SG + `X-Origin-Verify` 공유 헤더), 입출력 위생(경로 traversal 가드, 프롬프트 외부 문자열 세탁, 상류 오류 본문의 예외 격리)이다.
+보안은 세 영역에 걸친다. 시크릿 공급(단일 `.env` → Secrets Manager push, 임시 전달 파일은 권한을 제한하고 제거), 오리진 보호(CloudFront prefix list SG + `X-Origin-Verify` 공유 헤더), 입출력 위생(경로 traversal 가드, 프롬프트 외부 문자열 세탁, 상류 오류 본문의 예외 격리)이다.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
@@ -60,12 +62,14 @@ Security spans three areas: secret supply (single `.env` source pushed to Secret
 | 설정 표면 | `backend/app/config.py` | 환경 변수만으로 채워지는 frozen dataclass(`YT_API_KEY`, `AWS_BEARER_TOKEN_BEDROCK`, `TABLE_NAME`) |
 
 ### 3. 주요 결정
-- 시크릿 값은 어떤 파일·출력에도 기록하지 않는다. push 경로는 `scripts/deploy.sh` 하나뿐이고(Secrets Manager `youtube-trends/app`), CDK 템플릿은 이름 참조만 갖는다.
+- API 키는 로컬 `.env`, Secrets Manager와 런타임 주입으로 관리하며 커밋·로깅하지 않는다. 배포용 임시 전달 파일은 mode 600과 종료 시 삭제를 적용한다. 별도 원본 검증 토큰은 CloudFront/ALB 템플릿 값에 포함되므로 생성 템플릿을 git에서 제외·보호하고 검증에는 `synth --quiet`를 사용한다.
 - `httpx` 로거는 WARNING으로 격상한다(`backend/app/main.py`): INFO는 요청 URL 전체를 남기는데 YouTube API 키가 쿼리스트링에 실려 로그로 유출되고 있었다 — 커밋 6297da0이 차단했다. 위와 같은 규칙이다: 시크릿은 어떤 로그에도 남기지 않는다.
-- Bedrock은 Bearer 인증 전용이다 — 조직 SCP가 이 리전의 InvokeModel을 거부하고 키가 조직 밖에서 발급되므로 SigV4/IAM 정책을 부여하지 않는다.
+- Bedrock 호출은 전달받은 Bearer 토큰을 사용한다. 이 스택은 태스크 역할에 Bedrock 호출 정책을 부여하지 않으며 발급 계정이나 권한 상태를 판정하지 않는다.
 - 오리진 2중 방어: prefix list는 타 고객의 CloudFront도 포함하므로 `X-Origin-Verify` 공유 헤더가 필수적인 2차 검증이다.
 - 컨테이너는 non-root 사용자 `app`으로 실행한다(`backend/Dockerfile` 참조).
 - 헬스체크(`/healthz`)는 외부 의존에 접근하지 않아 상류 장애 시 인증 오류 증폭을 피한다.
+
+- 브라우저 URL은 영상/차트 ID를 검증하고 비교 선택을 4개로 제한한다. CSV는 외부 문자열의 수식 실행을 방지하며 로컬 저장 실패를 사용자에게 알린다. 이 기능들이 서버 인증을 추가하는 것은 아니다.
 
 ### 4. 코드 포인터
 - `scripts/deploy.sh` — `.env` 검사와 `file://` 시크릿 전달
@@ -77,8 +81,8 @@ Security spans three areas: secret supply (single `.env` source pushed to Secret
 
 ### 5. 상호 참조
 - 관련 모듈: `scripts/`, `infra/stacks/`, `backend/app/llm/`
-- 관련 ADR: 아직 없음
-- 관련 런북: 아직 없음
+- 관련 ADR: [기기 개인화](../decisions/ADR-003-hash-url-state-and-local-personalization.md), [출처별 비교·CSV](../decisions/ADR-004-source-aware-discovery-and-comparison.md)
+- 관련 런북: [배포](../runbooks/deploy-production.md), [키 회전](../runbooks/secret-rotation.md)
 - 관련 레이어: [iac.md](iac.md), [infrastructure.md](infrastructure.md), [agent-llm.md](agent-llm.md)
 
-Last updated: 2026-08-18
+Last updated: 2026-09-13

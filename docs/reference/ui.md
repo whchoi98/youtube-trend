@@ -1,202 +1,233 @@
 # UI / UI 구현 상세
 
-[![English](https://img.shields.io/badge/Language-English-blue)](#english)
-[![한국어](https://img.shields.io/badge/Language-한국어-red)](#korean)
+[English](#english) · [한국어](#korean)
 
 <a id="english"></a>
 ## English
 
-### 1. Overview
-Presentation layer of the SPA (topbar logo and page title are now "YOUTUBE TREND MONITOR", renamed from TREND RADAR; the layout concept is unchanged). A tab-style top menu in the topbar switches three views whose state lives in the URL hash (`#/`, `#/series`, `#/trends`, `#/topic/<rowKey>`, `?v=<videoId>[&m=1][&c=<chartId>]` — back/forward, reload and shared links work; ADR-003) — "홈" (hero billboard, selected-content trend panel, insight chips, a Netflix-style topic sidebar beside the horizontal snap strips), "시계열 추이" (video series panel), "점유율 · 리포트" (category share trends plus AI brief) — plus four modals (quiz, theme, global search, shortcut help), toasts, an offline banner, skeleton loading and per-area error boundaries, styled by a 10-theme CSS custom property system plus a fixed theme-independent chart palette. The former 3-tab layout (`src/tabs/`, `Card`/`CardGrid`/`Badge` components) was removed in the 2026-08-14 redesign (ADR-001); the video detail modal (`DetailModal.tsx`) was removed in the selection-flow rework.
+### 1. Screens and navigation
 
-### 2. Components
+The workspace connects discovery, saving and comparison while preserving the feed and existing analysis panels.
 
-Screen composition (the top menu switches three views; items 2-5 form the "홈" view):
-
-1. **Topbar** — "YOUTUBE TREND MONITOR" gradient logo, top menu (three buttons "홈"/"시계열 추이"/"점유율 · 리포트" in a rounded segment box — `.nav-tabs` 999px pill container, active tab `background: var(--accent)` + `color: var(--on-cta)`; `role="tablist"`, `VIEWS` in `App.tsx`, `view` derived from the hash route; switching navigates and scrolls to top), status text "수집 HH:MM · 다음 N분 후" (KST via `formatClockKst` + `minutesToNextCollection`; becomes "N시간 지연" in `.last-at.stale` when the snapshot is 2h+ old), icon buttons for search (`/`, `⌘K`/`Ctrl+K` — the tooltip and help modal show the platform's modifier via `MOD_KEY`), refresh (spinner while busy), theme and shortcut help (hidden on touch-only devices via `(hover: none)` and on layouts ≤760px); the logo links back to `#/` (`App.tsx`)
-2. **Hero billboard** — overall #1 video by default: `maxresdefault` background image with `onError` fallback to the stored thumbnail, chart-in tenure (`N시간째 차트인`), first-entry chip (`오늘 첫 진입`), watch link, bookmark toggle (`.btn-icon`, filled when saved), share button and quiz launcher; the meta line adds "N시간 전 업로드"; the info block is keyed by `videoId` so a `hero-in` fade/slide replays on every switch while `.hero-bg` runs a slow 28s zoom (both off under reduced motion); a chart-origin selection is labeled "YouTube Music 차트 N위", an off-chart bookmark "지금은 차트 밖 · 관심 영상"; clicking any tile swaps in that card Netflix-billboard style — title, category chip (`.hero-cat`), short `description` synopsis (`.hero-desc`), YouTube link, and a "홈 화면으로" clear button — and the page scrolls to top; when the shown card has `tags.comment`, an AI one-liner (`.hero-ai`, prefixed by an "AI" `.ai-chip` text chip) appears (`Hero.tsx`)
-3. **Selected trend panel** — "선택한 콘텐츠 추이" with rank/views charts for the selected card, shown right under the hero only while a card is selected; a song picked from a YouTube Music chart row (`c=<chartId>` in the hash) charts its chart time series (`/api/charts/...`, rank axis 1–20) instead of the video series (`SelectedTrend.tsx`)
-4. **Insight chips** — backend-computed one-line summaries, no LLM (`InsightChips.tsx`)
-5. **Sidebar + snap strips** — a sticky left sidebar (`Sidebar.tsx`, topics derived from the home rows: "홈" plus one entry per row, grouped under `.side-head` headers 랭킹/YouTube Music/AI 추천/분야/국가/채널; a horizontal chip bar below 1024px with headers hidden) sits beside `Row.tsx` strips rendered in `/api/home` order: top10 (big rank numerals; carries 20 cards, home shows 10) → accel → new ("오늘 첫 진입") → climb ("순위 역주행") → chart (5 YouTube Music rows) → topic → vibe ("힐링이 필요할 때"/"도파민 충전소") → category → region → spotlight (3 channel rows — AWS/Anthropic/OpenAI); client-made rows are inserted above them — bookmarks (`kind: 'bookmarks'`, "내 관심 영상", off-chart entries read "지금은 차트 밖"), since-last-visit (`kind: 'since'`, "지난 방문 이후 새로 뜬 영상") and the quiz result row (`kind: 'quiz'`) — a Top30 category-share bar (`CategoryBar.tsx`) sits between the insight chips and the strips, and the "지금 뜨는 채널" avatar strip (`ChannelStrip.tsx`) slots in after the accel row (after top10 when accel is absent); selecting a sidebar topic replaces the strips with that topic's TOP 20 big-numeral focus view; tiles carry a top-left rank chip (`.tile-rank`), an upload-age chip (`.age`) and an always-visible stats line (TOP 10 tiles add a 6-hour rank `Sparkline`); rows below the fold render lazily (skeleton tiles until an IntersectionObserver sees them); hover/focus (precision pointers only, 350ms delay) opens a Netflix-style preview popover (`PreviewCard.tsx` — thumbnail, title, meta, `description`, an "AI 브리핑" `.ai-chip` label + `tags.comment`, tag chips)
-6. **Sub views** — "시계열 추이" holds the video series panel (`VideoSeriesPanel`) and the "YouTube Music 시계열" panel (`ChartSeriesPanel`); "점유율 · 리포트" holds category share trends (`TrendsPanel`) and AI brief (`BriefPanel`); each renders inside a `.page` container (class renamed from `.bottom`); refresh remounts the panels of all three views via `panelKey`
-7. **Modals and overlays** — quiz, theme picker, global search (`SearchModal.tsx` — combobox with ↑/↓/Enter, 초성 search) and shortcut help (`ShortcutsModal.tsx`), all on a common shell (`Modal.tsx`: backdrop click / Escape to close, optional `className`); plus toasts (`ToastProvider.tsx`, bottom-center, aria-live), the `.offline-banner`, the `.fab-top` back-to-top button and `ErrorBoundary` fallbacks (`.state-message`)
-
-| Component | Path | Purpose |
+| View | Route | Main content |
 |---|---|---|
-| App shell | `frontend/src/App.tsx` | Topbar with the `.nav-tabs` top menu (`view`/`focus`/`selected`/`chart` derived from the hash route via `useRoute`; `navigate` for user actions, `replace` for data-driven corrections; scroll to top on switch), `/api/home` load with 60s silent polling + generation-token guard (silent failures keep the current screen; polling continues regardless of the active view; manual refresh is silent + toast), selected card resolved from the URL (`selectFromRow` passes `music`/`chartId` for chart rows, `selectBookmarked` restores a bookmark's origin; tile click → hero billboard + scroll to top), sidebar `focus` (TOP 20 focus view; URL corrected to home when polling drops the topic), client rows bookmarks / since / quiz, `CategoryBar` → category focus, bookmark/share actions with toasts, offline banner + reconnect re-poll, single `modal` state (quiz/theme/search/help), `lazy()` sub views and modals behind `Suspense` + `ErrorBoundary`, `useShortcuts`, `panelKey` remount for the sub-view panels |
-| Hero | `frontend/src/components/Hero.tsx` | Billboard — overall #1 by default or the tile-selected card (title, `.hero-cat` chip, `.hero-desc` synopsis, AI one-liner `.hero-ai` with an "AI" `.ai-chip` when `tags.comment` exists, watch link, "홈 화면으로" clear button); the watch CTA routes by selection origin (`music` prop): chart-origin selections open YouTube Music ("▶ YouTube Music에서 듣기"), everything else YouTube ("▶ 보러가기"); maxres background with per-videoId `onError` fallback, tenure hours, NEW chip, "N시간 전 업로드" meta, watch / bookmark (`aria-pressed`) / share / quiz actions; `key={videoId}` on `.hero-info` replays the `hero-in` animation and `.hero-bg` zooms slowly; chart-origin selections read "YouTube Music 차트 N위", rank-0 bookmarks "지금은 차트 밖 · 관심 영상" |
-| Insight chips | `frontend/src/components/InsightChips.tsx` | Renders `insights[]` strings; hidden when empty |
-| Row / tiles | `frontend/src/components/Row.tsx` | Scroll-snap strip with hover arrows; `Tile` and `TopTile` (Netflix-style big rank numeral over the thumbnail) with always-visible stats — `TopTile` appends a `Sparkline` of `rankHistory`, both add an `.age` upload chip, `RankChip` hides for rank 0, a `meta` prop can replace the stats line; unless `eager`, tiles mount only when an IntersectionObserver (600px margin) sees the row (skeleton tiles before that); `limit` prop trims display (top10 carries 20, home shows 10); title hint chips (AI 태깅 · 추정 / 시간당 증가 기준 / 기준선에 없던 신규 차트인 / 순위 상승폭 기준 / 공식 채널 인기 영상 / YouTube Music 공식 차트); top-left rank chip (`.tile-rank`, accent when rank <= 3; within-category rank on category rows, overall rank elsewhere), badge, popover trigger (350ms delay, `(hover: hover) and (pointer: fine)` only; closed on mouseleave/blur, capture-phase scroll, resize, Escape, or polling-driven card loss), thumbnail soft fallback |
-| Sidebar | `frontend/src/components/Sidebar.tsx` | Sticky left topic list (`.sidebar`/`.side-item` — 13.5px weight 700, active 800 with an accent left border) derived from home rows via `rowKey`/`sideLabel`, grouped by `GROUPS` under `.side-head` headers (랭킹(top10/accel/new/climb)/YouTube Music/AI 추천(topic/vibe — vibe labeled 힐링/도파민)/분야/국가/채널 — letter-spacing emphasis; chart labels drop the "YouTube Music · " prefix, spotlight labels drop " 인기 영상" (AWS/Anthropic/OpenAI)); below 1024px it becomes a horizontal scroll chip bar (pill-shaped `.side-item`, headers hidden, groups laid out horizontally) |
-| Channel strip | `frontend/src/components/ChannelStrip.tsx` | "지금 뜨는 채널" row — circular-avatar cards (`.chan-card`, rank chip reused) linking to each channel's YouTube page in a new tab; shows 구독/총 조회수/급상승 기여, and "구독자 비공개" when `subscribers` is null |
-| Preview popover | `frontend/src/components/PreviewCard.tsx` | Body-portal box over the hovered tile — `position: fixed`, visual-only (`pointer-events: none`), `max-height: min(392px, 100vh - 16px)`; thumbnail, title (`.pv-title`), meta (`.pv-meta`), synopsis (`.pv-desc`), "AI 브리핑" label + `tags.comment` (`.pv-ai`), tag chips |
-| Quiz modal | `frontend/src/components/QuizModal.tsx` | 3 questions → `POST /api/quiz` → type name + a custom row added at the top of home |
-| Theme modal | `frontend/src/components/ThemeModal.tsx` | 10 theme swatches from `themes.ts` |
-| Selected trend | `frontend/src/components/SelectedTrend.tsx` | "선택한 콘텐츠 추이" panel under the hero — history charts for the selected card; empty history is a normal state (only overall Top30 entrants are recorded) |
-| History charts | `frontend/src/components/HistoryCharts.tsx` | Shared rank + views chart pair with log/linear toggle, used by `SelectedTrend` and `VideoSeriesPanel` (replaces the deleted `DetailModal.tsx`) |
-| Video series panel | `frontend/src/components/VideoSeriesPanel.tsx` | "시계열 추이" view — Top30 video selector (`/api/trending?scope=all`) + history charts with a `PeriodToggle` (default 168h); restores the old Trends-tab flow |
-| Chart series panel | `frontend/src/components/ChartSeriesPanel.tsx` | "YouTube Music 시계열" panel on the same view — chart + song selectors built from the `/api/home` chart rows; history charts over `/api/charts/{chartId}/videos/{videoId}/history` with a `PeriodToggle` (default 168h) and `maxRank={20}`; a `.music-link` "YouTube Music에서 듣기" link for the selected song |
-| Period toggle | `frontend/src/components/PeriodToggle.tsx` | Pill toggle shared by the series panels and `TrendsPanel` (`.period-toggle` capsule, `.period-btn.active` accent fill) — default `PERIODS` 24시간/일주일/한 달 = 24/168/720 hours, overridable via the `periods` prop (TrendsPanel uses 48/168/720) |
-| History hook | `frontend/src/useVideoHistory.ts` | Generation-guarded history fetch `useVideoHistory(videoId, hours = 168, chartId = null)` — with a `chartId` it reads `/api/charts/{chartId}/videos/{videoId}/history` instead of `/api/videos/{id}/history`; shared by `SelectedTrend` and `VideoSeriesPanel` |
-| Trends panel | `frontend/src/components/TrendsPanel.tsx` | Category share stacked AreaChart + entered/exited BarChart with a `PeriodToggle` (48시간/일주일/한 달 via the custom `periods` prop, default 48h); when `stepHours > 1` a "N시간 간격 샘플" note appears; categories and trend loads live in separate effects so a period switch neither re-requests categories nor flashes the whole panel |
-| Brief panel | `frontend/src/components/BriefPanel.tsx` | Three-button LLM panel (`오늘의 브리핑`/`어제와 비교`/`추이 리포트`) streaming from `GET /api/brief/stream`: pipeline trace (`.brief-steps` — running ⋯ / done ✓ / failed ✗ plus ms), rAF-batched markdown streaming, partial-result warning (`.brief-error`) on in-band error, 503 lock (`.brief-locked`); LLM text renders as markdown, status/error strings as plain text |
-| Modal shell | `frontend/src/components/Modal.tsx` | Shared dialog: `role="dialog"`, focus trap, backdrop click and Escape close; optional `className` (the search modal's `search-modal` widens and top-aligns the box via `.modal-bg:has(.search-modal)`) |
-| Style tokens | `frontend/src/styles.css` | 10 `[data-theme]` CSS variable sets (default `neon-hunter`; `cotton-candy` is the light theme) plus derived aliases (`--bg-elevated`, `--border`, …); gradient accent bars on headings (`.row h2::before`/`.panel h2::before`, 3px accent→accent2) and the shared `.ai-chip` text chip; self-hosted NanumSquare `@font-face` trio (R=400, B=500-700, EB=800-900, `font-display: swap`) heads the `font-family` stack; safe-area insets for standalone PWA display (`.topbar` `padding-top: max(12px, env(safe-area-inset-top))`, `body` `padding-bottom: env(safe-area-inset-bottom)`); newer families: `.toasts`/`.toast` (+`.success`/`.error`), `.offline-banner`, `.fab-top`, `.sk*` shimmer skeletons (`@keyframes shimmer`), `.catbar*`, `.spark` (`.up`/`.down`/`.flat` → `--up`/`--down`/`--muted`), `.age`, `.chip-out`, `.btn-icon`, `.search-*`/`.sr-*`, `kbd`/`.shortcuts`, `.last-at.stale`, `hero-in`/`hero-zoom` keyframes — every animation is zeroed by the global reduced-motion rule |
-| Chart palette | `frontend/src/chartColors.ts` | Fixed theme-independent 8-color palette; `seriesAccent`, `enteredColor`/`exitedColor` |
-| Theme switch | `frontend/src/theme.ts`, `frontend/src/themes.ts` | `data-theme` on the root element + localStorage `yt-theme`; swatch hex copies live in `themes.ts` (kept in sync with `styles.css`); graceful no-op when localStorage is unavailable |
-| Search modal | `frontend/src/components/SearchModal.tsx` | `.search-modal` (wide, top-aligned): `.search-box` input (16px so iOS does not zoom) with live result count, `.search-hint`, `.search-results` listbox of `.sr-item` rows (thumbnail, title, meta, source-row chips, rank) — ↑/↓/Enter, `aria-activedescendant`, 초성 search |
-| Shortcuts modal | `frontend/src/components/ShortcutsModal.tsx` | `.shortcuts` grid of `kbd` keys → labels from the single `SHORTCUTS` list |
-| Category bar | `frontend/src/components/CategoryBar.tsx` | `.catbar` under the insight chips: `.catbar-track` of `.catbar-seg` buttons (flex-grow = count, palette slot color, inline label ≥ 8%, `aria-pressed` active outline, 기타 disabled/neutral) + `.catbar-legend` (hidden ≤ 760px) |
-| Sparkline | `frontend/src/components/Sparkline.tsx` | `.spark` inline SVG on TOP 10 tiles (`.tile .n` is a flex row: stats left, sparkline right); trend classes color it `--up`/`--down`/`--muted` |
-| Skeletons | `frontend/src/components/Skeleton.tsx` | `.sk` shimmer blocks: `.hero-skeleton`, `.sk-chip`, `.sk-sidebar`, `.sk-strip` of `.sk-tile` (`.top` variant), `.sk-panel` — shared by the first-load `HomeSkeleton`, `Row`'s lazy placeholder and `Suspense` fallbacks |
-| Toasts | `frontend/src/components/ToastProvider.tsx` | `.toasts` fixed bottom-center stack (safe-area aware) of `.toast` buttons (`.success`/`.error` border tint, `rise-in` animation), `role="status" aria-live="polite"` |
-| Error boundary | `frontend/src/components/ErrorBoundary.tsx` | Reuses `.state-message` (message + "다시 시도") as the fallback for a view or panel |
-| Back to top | `frontend/src/components/BackToTop.tsx` | `.fab-top` round button (fixed bottom-right, safe-area aware) after 600px of scroll |
+| Home / 홈 | `#/`, `#/topic/<rowKey>` | Hero, selected trend, insight/category chips, exploration shortcuts, topic sidebar and video rows. |
+| Explore / 영상 탐색 | `#/explore` | Search and combined filters, source-aware sorting, card/table layouts and pagination. |
+| Compare / 비교 분석 | `#/compare` | Up to four scoped histories, metric/period controls, chart, summary and CSV. The page heading is `영상 비교`. |
+| Time series / 시계열 추이 | `#/series` | Ordinary-video and YouTube Music selectors and history charts. |
+| Category trends/reports / 점유율 · 리포트 | `#/trends` | Category-share and entry/exit charts plus streamed AI briefings. |
 
-Chart inventory (all recharts):
+The collection is Explore at `#/explore?saved=1`, headed `관심 보관함`. Header bookmark controls and home discovery shortcuts open it.
 
-- `TrendsPanel` — stacked share AreaChart over `/api/trends/categories?hours={48|168|720}` plus an entered/exited BarChart (the first bucket's `entered`/`exited` are null, so it starts at the second bucket)
-- `HistoryCharts` — rank LineChart (Y reversed, domain 1–`maxRank`, default 30) and views LineChart with a log/linear toggle; rendered in three places — `SelectedTrend` (under the hero, fixed 168h) and `VideoSeriesPanel` (`PeriodToggle`-selected hours), both over `/api/videos/{id}/history` via `useVideoHistory`, and `ChartSeriesPanel` (over `/api/charts/{chartId}/videos/{videoId}/history`, `PeriodToggle` default 168h, `maxRank={20}`; off-chart hours have no points, so the line breaks). In `windowHours` mode the X axis is a numeric time scale pinned to [now-period, now] (`bucketMs`/`formatMsKst`, 6-split ticks, M/D tick labels beyond 48h), gaps over 2h get null breakers so the line breaks instead of interpolating, and a `.coverage-note` reads "적재 N시간분 (X ~ Y)" — N is the actual point count — plus a per-panel coverage suffix ("급상승 목록/차트에 오른 동안에만 시간별로 적재됩니다")
-- Series colors come from the fixed `chartColors.ts` palette; chart chrome (grid, axes, tooltip) uses theme CSS variables
+`App.tsx` renders a labelled navigation landmark with hash links and `aria-current="page"`. Desktop links have icons and full labels. At widths up to 760px the same navigation becomes a fixed bottom bar with `홈 / 탐색 / 비교 / 시계열 / 리포트`. Header controls remain in compact form. Safe-area padding and the positions of the comparison tray, toasts and back-to-top button account for the bottom bar.
 
-### 3. Key Decisions
-- The chart palette is one fixed theme-independent 8-color array, not per-theme sets: all 10 themes put charts on card backgrounds where the same mid-saturation hexes keep contrast, and recharts does not reliably resolve `var()` in SVG fill/stroke, so series colors stay fixed hex. Colors bind to slots, not items; entered/exited reuses the blue/red pair (slots 1/4) validated for CVD.
-- Badge rules follow the nullable derived-field contract: `baseline === null` → no badge (comparison impossible), `prevRank === null` → NEW, positive `delta` → `▲n`, negative → `▼n`, `delta === 0` → `–` (`badge.same`, measured no change). `viewsPerHour > 0` renders `+N/시`; null and 0 are never conflated.
-- Every tile carries a top-left rank chip (`.tile-rank`, accent style when rank <= 3): category rows show the within-category rank, all other rows the overall rank.
-- LLM text renders as markdown (`react-markdown` + `remark-gfm`) only when it actually came from the LLM; status and error strings render as plain text. `rehype-raw` stays banned — raw HTML from LLM output would open an XSS path.
-- Theme truth lives in `styles.css` `[data-theme]` variable sets; `themes.ts` holds preview swatch copies, and the `index.html` bootstrap applies the theme before first paint and migrates legacy values (`dark` → `neon-hunter`, `light` → `cotton-candy`).
-- Thumbnails fail soft: tiles swap a broken image for a neutral fallback block, and the hero falls back from `maxresdefault` to the stored thumbnail on `onError`.
-- The preview popover and the hero AI line degrade gracefully: cards from pre-`description` snapshots or pre-`comment` tag buckets simply omit that line — no placeholder is shown.
-- The tile preview is a body-portal popover rather than an inline expansion: `pointer-events: none` keeps clicks and hover on the tile underneath, the fixed-position box escapes the strip's overflow clipping, the precision-pointer gate (evaluated per call) keeps touch taps from sticking a popover open, and scroll (capture phase, so strip-internal scrolling counts)/resize/Escape/card-loss all close it before its anchor rect goes stale.
-- The top menu is a rounded segment box without a router: `.nav-tabs` is a 999px pill container and the active tab fills with `var(--accent)`; its foreground token is `--on-cta`, not `--on-accent` — the all-theme `#000` of `--on-accent` fails AA (4.46:1) on the neon-hunter accent. One `view` state switches the three views, every switch scrolls to top, and sub views sit in a `.page` container (renamed from `.bottom`); the 60s home polling runs regardless of the active view.
-- The sidebar and the focus view add no new visual language: sidebar entries are short labels stripped from the row titles (`sideLabel`), and the focus view reuses the `top10` big-numeral row style for any topic's TOP 20 — one strip layout serves both home and focus.
-- The UI is emoji-free by design: backend row titles ship plain text ("지금 한국 급상승 TOP 10", "조회수 급증 중", "오늘 첫 진입", "순위 역주행", the five "YouTube Music · …" chart titles, "힐링이 필요할 때"/"도파민 충전소", the "{name} 인기 영상" spotlight titles, category names verbatim, "미국은 지금" — the "추정" qualifier lives in the AI-row hint, not the title), insight chips carry no emoji, and frontend labels ("테마", "내 취향 찾기", "홈", the tagging notice) dropped theirs. Visual anchoring moved to the gradient heading bars, the `.side-head` group headers, and the `.ai-chip` text chip ("AI" on the hero line, "AI 브리핑" in the popover — `.pv-ai-label` was removed).
-- Typography is the self-hosted NanumSquare webfont: three woff2 files in `src/assets/fonts/` mapped to weights 400/500-700/800-900 with `font-display: swap` (system fonts show first, then swap), bundled by Vite as hashed assets — no external font CDN inside the CloudFront/ALB boundary. The Naver Nanum font license permits web embedding. Labels avoid glyphs the font lacks: the hero clear button dropped its ✕ symbol and now reads "홈 화면으로".
-- The page works as an installed PWA (iPhone/iPad home screen): standalone display with a `black-translucent` status bar and `viewport-fit=cover`, so the topbar and body carry safe-area insets to keep content clear of the notch and home indicator; theme/background color match the default theme's `#0b0b12`.
-- Screen state is the URL hash, not component state (ADR-003): the top menu, sidebar topic and hero selection (`v` with `m=1` for YouTube Music origin or `c=<chartId>` for a chart song) all navigate the hash, so the browser's back button, a reload and a shared link land on the same screen; the visual language of the menu did not change. A chart song shows "YouTube Music 차트 N위" and its chart time series in the selected-trend panel.
-- Loading is drawn, not written: the first load shows `HomeSkeleton` (hero, chips, sidebar and rows as shimmer blocks in the real layout), rows below the fold show skeleton tiles until they approach the viewport, and lazy panels show `PanelSkeleton`. The shimmer, the hero `hero-in`/`hero-zoom` transitions and the toast `rise-in` are all CSS animations, so the existing global `prefers-reduced-motion` rule silences them.
-- Personal state stays on the device: bookmarks ("내 관심 영상"), the "since last visit" baseline and the theme live in localStorage. Off-chart bookmarks keep their tile but drop the rank chip and views and read "지금은 차트 밖"; the hero labels them "지금은 차트 밖 · 관심 영상". Feedback for bookmark/share/refresh/reconnect goes through one toast stack (max 3, aria-live polite) instead of inline banners.
-- Search is a client-side combobox over the loaded home data — title, channel, category, tags, plus Korean initial-consonant (초성) matching — with result rows that show where each video appears (source-row chips); it shares the modal shell and opens results the same way a tile click does.
-- The Top30 category-share bar reuses the chart palette by definition-order slot (no new colors) and doubles as navigation: a segment opens that category's TOP 20 focus view; 기타 is neutral and inert. TOP 10 tiles gain a 6-hour rank `Sparkline` colored by trend, keeping the tile size unchanged.
-- Time context is relative and visible: "N시간 전 업로드" on tiles, popover and hero; the top bar shows the next hourly collection countdown and turns red-tinted (`.last-at.stale`) when the snapshot is 2 hours old, so stale data is never silent.
+The skip link focuses `main-content` without replacing the hash. View changes clear irrelevant hero/topic selection while retaining comparison picks. Encoded filters and selection follow [frontend.md](frontend.md#english); page number and mobile-filter expansion are local UI state.
 
-### 4. Code Pointers
-- `frontend/src/App.tsx` — screen composition, polling and generation guard, selected-card state, modal state
-- `frontend/src/components/Row.tsx`, `frontend/src/components/PreviewCard.tsx` — rank-chip/badge/velocity rules, `Tile`/`TopTile`, hover popover
-- `frontend/src/components/Sidebar.tsx` — topic list, `rowKey`/`sideLabel`, chip-bar breakpoint
-- `frontend/src/components/HistoryCharts.tsx`, `frontend/src/components/TrendsPanel.tsx` — chart inventory
-- `frontend/src/components/SelectedTrend.tsx`, `frontend/src/components/VideoSeriesPanel.tsx`, `frontend/src/useVideoHistory.ts` — selection trend and video series flows
-- `frontend/src/components/BriefPanel.tsx` — SSE stream consumption, `.brief-steps` trace, markdown vs plain-text rendering split
-- `frontend/src/styles.css` — 10 theme token sets and derived aliases
-- `frontend/src/chartColors.ts` — fixed palette and accent helpers
-- `frontend/src/theme.ts`, `frontend/src/themes.ts`, `frontend/index.html` — theme persistence and bootstrap migration
-- `frontend/src/components/SearchModal.tsx`, `frontend/src/components/ShortcutsModal.tsx` — search combobox and shortcut help
-- `frontend/src/components/CategoryBar.tsx`, `frontend/src/components/Sparkline.tsx`, `frontend/src/components/Skeleton.tsx` — category-share bar, rank sparkline, skeletons
-- `frontend/src/components/ToastProvider.tsx`, `frontend/src/components/ErrorBoundary.tsx`, `frontend/src/components/BackToTop.tsx`, `frontend/src/components/Icons.tsx` — toasts, error fallback, back-to-top, icon set
-- `frontend/src/router.ts` — hash route grammar behind the top menu, sidebar and hero selection
+### 2. Exploration and collection
 
-### 5. Cross-references
-- Related modules: `frontend/src/components/`
-- Related ADRs: [ADR-001](../decisions/ADR-001-trend-radar-single-page-redesign.md) (single-page redesign, excluded rows), [ADR-003](../decisions/ADR-003-hash-url-state-and-local-personalization.md) (hash URL state, localStorage-only personalization)
-- Related runbooks: none yet
-- Related layers: [frontend.md](frontend.md), [api.md](api.md) (nullable derived-field contract, `/api/home` and `/api/quiz` contracts)
+`ExplorerPanel.tsx` provides an `h1`, sharing and whole-result CSV actions, followed by:
+
+- Search labelled `영상 탐색 검색`, supporting loaded titles/channels/topics and Korean initial-consonant queries.
+- `관심 영상`, source, category and rank-movement filters. Source options include KR overall, music, overseas and channel groups, with specific charts/regions supplied by the feed.
+- Removable active-filter chips and reset. Reset retains the current collection/layout mode.
+- Source-aware rank, hourly increase, views, upload-time or saved-time sorting. `카드 보기` and `표 보기` expose `aria-pressed`.
+- A live result count and 24-result pages with `이전`/`다음`. Pagination focuses and scrolls to the results region. Filter/sort changes reset the page; layout changes retain it.
+
+On mobile, `상세 필터` uses `aria-expanded`/`aria-controls` to reveal source/category/movement controls. Search and collection access remain visible. Tables scroll inside their own containers.
+
+Cards and table rows use the same save/compare actions. At four selected comparisons, another add action is disabled while selected entries can still be removed. CSV exports every matching result, even when only one page is displayed. Empty search results offer all-video exploration; an empty collection explains how to save a video.
+
+Ranks are read with their source labels. Source filtering occurs before video deduplication; topic/vibe rows retain KR overall semantics, while music-chart, category, region and channel ranks retain their own scope. Source sorting uses canonical scope followed by numeric rank rather than label order. Null/unavailable statistics use `—`; measured zero remains a value.
+
+Archived cards retain saved metadata, show `현재 목록 밖 · 저장 정보`, and suppress invented current metrics. Archived music remains in the collection under music/matching-chart filters. Optional bookmark `categoryId` supports category filtering, with name lookup for legacy records. Opening an archived music detail retains chart identity instead of borrowing a KR/other-chart rank. With the app shell available, inspecting saved metadata does not require a successful home request; fresh history still needs the network. Storage rejection is reported as session-only behavior, and the save limit does not silently evict older items.
+
+### 3. Comparison workflow
+
+`ComparisonTray.tsx` keeps selected identities visible outside the comparison screen. It offers individual removal, a desktop clear action and entry to analysis; on mobile it sits above the bottom navigation. Selection uses `{videoId, chartId}`, including separate selections for the same song on different charts.
+
+`ComparePanel.tsx` has an `h1` and imports `comparison.css` directly. Direct `#/compare` entry does not depend on loading exploration styles first.
+
+| Control | Behavior |
+|---|---|
+| `24시간`, `일주일`, `한 달` | Select 24/168/720 hours; the default is one week. The horizontal domain remains the selected period, not the extent of the available points. |
+| `조회수`, `첫 관측 대비 증가`, `순위` | Select views, gain since the first view observation, or rank. Controls expose pressed state. Rank 1 is at the top. |
+| Video legend | Distinct fixed colors, line patterns, A–D markers, titles and explicit `이력 출처` labels identify series. Missing metadata uses the video ID and an archived/unavailable notice. |
+| `제거`, `다시 시도`, `다시 조회` | Remove one scoped selection, retry its failed request or reload an empty history. Other successful series remain usable. |
+| `영상 추가` / `다른 영상 찾기` | Return to exploration. Empty comparison offers `영상 탐색하기`; bulk retry appears when applicable. |
+| `비교 링크 공유`, `시계열 CSV` | Share encoded selection/settings; export loaded histories. CSV is disabled while requests remain pending or no observations exist, and its note identifies the loaded selection count. |
+
+A missing hourly observation breaks the line. Gain is relative to the first observed view count inside the selected window, not a fixed-period growth rate; one view observation is insufficient. Zero and negative corrections remain visible. The legend exposes loading/error/empty states per selection, so a partial error does not replace the entire chart.
+
+The summary is a captioned, horizontally scrollable table with row/column headers. It shows observation counts, last observed views/rank, first-observation gain and observed time range in KST. Unknown cells have accessible labels. Source labels remain visible because ranks from separate charts are not interchangeable. The chart supports keyboard exploration and the table supplies a text summary.
+
+Comparison CSV includes source/IDs, UTC timestamps, all metrics and blank missing values. Exploration and comparison use the shared BOM/quoting/formula-protection implementation; neither screen implements its own serializer.
+
+### 4. Preserved home and analysis behavior
+
+Component names below are under `frontend/src/components/`.
+
+| Area | Baseline behavior |
+|---|---|
+| `Hero.tsx` | Defaults to the overall leading video; selection supplies the appropriate source or archived label. Watch/music links, save/share/compare, quiz and clear actions remain. Optional description/AI comment are omitted when unavailable; image fallback and reduced-motion behavior remain. |
+| `Row.tsx`, `Sidebar.tsx` | Horizontal strips and source-specific TOP 20 focus views; below-fold rows defer rendering with IntersectionObserver/skeletons. The sidebar derives topics from feed rows and becomes a horizontal chip bar at smaller widths. Reusing big-number styling does not change rank provenance. |
+| `PreviewCard.tsx` | Delayed, precision-pointer preview in a body portal. It is visual-only and closes on blur/leave, scroll, resize, Escape or loss of its card. |
+| `InsightChips.tsx`, `CategoryBar.tsx`, `Sparkline.tsx`, `ChannelStrip.tsx` | Rule-based insights, category navigation, top-video rank sparklines and channel statistics. Null subscriber counts indicate private/unavailable information. |
+| `SearchModal.tsx`, `QuizModal.tsx` | Loaded-data search with Korean consonant matching, source labels, live result count and keyboard selection; three-question recommendation flow through `/api/quiz`. |
+
+Chart inventory:
+
+| Component | Data and presentation |
+|---|---|
+| `HistoryCharts.tsx` | Shared rank/views pair with reversed rank axis and linear/log views toggle. `windowHours` fixes the time domain and adds coverage information; existing long-gap handling is retained. |
+| `SelectedTrend.tsx`, `VideoSeriesPanel.tsx`, `ChartSeriesPanel.tsx` | Selected-content trend under the hero uses 168 hours; ordinary-video and music chart/song panels offer 24/168/720 hours. History endpoints retain their scope. Empty history is an ordinary data state. Archived details suppress the live selected-trend panel. |
+| `TrendsPanel.tsx` | Category-share stacked area chart and entry/exit bars with 48/168/720-hour periods. `stepHours > 1` is labelled as sampling; null first-bucket entry/exit values are not fabricated zeros. |
+| `ComparePanel.tsx` | Multiple scoped series on one fixed window, with explicit missing-hour breaks and the summary described above. |
+
+Display timestamps use `format.ts` KST conversions independently of the browser's timezone; time-series CSV labels its timestamps as UTC.
+
+`BriefPanel.tsx` keeps `오늘의 브리핑`, `어제와 비교` and `추이 리포트`. The UI's report mode maps to the stream API's `mode=trend`. It processes `step`, `delta`, `done` and `error` events, batches markdown updates per animation frame, retains partial output with a failure notice, and shows a locked state for a 503 response. Generation guards and aborts protect replacement/unmount. Only generated body text uses `react-markdown` with `remark-gfm`; status/errors remain plain text and `rehype-raw` is prohibited.
+
+### 5. Feedback, keyboard and focus
+
+Home first-load and lazy-panel fallbacks use skeletons. Refresh preserves the last successful feed and reports failure inline with retry; offline status and toasts remain separate signals. Per-area error boundaries prevent a chart/markdown failure from taking down the shell; failed lazy deployment chunks require reload-oriented recovery.
+
+`Modal.tsx` moves focus into the dialog, traps Tab/Shift+Tab, closes on Escape/backdrop and restores prior focus. Search uses a combobox/listbox with Up/Down/Enter and active-descendant tracking. Result counts and toast/status regions are announced without replacing keyboard focus. Visible focus styling and scrollable tables remain available on small screens.
+
+Shortcuts come from `useShortcuts.ts`: `1` home, `2` time series, `3` category trends/reports, `4` exploration, `5` comparison; `/` or Cmd/Ctrl+K search, `r` refresh, `t` themes and `?` help. Plain shortcuts are ignored while typing or composing text; Cmd/Ctrl+K remains the search command. Opening a modal disables global handlers so the dialog owns its keyboard interaction.
+
+### 6. Themes, loading and PWA
+
+`styles.css` defines ten theme token sets; `themes.ts` swatches and `index.html` bootstrap IDs stay synchronized. The default is `neon-hunter`, with `cotton-candy` as the light theme. Theme-specific foreground exceptions such as `--on-cta` are declared after defaults so primary-action text keeps its intended contrast. Self-hosted NanumSquare, aligned/tabular numeric styling and shared icons retain the product's visual language.
+
+Line colors use `chartColors.ts`; grids, axes and tooltips follow theme variables. Comparison also supplies patterns and text labels. CSS animation and JavaScript scrolling respect reduced motion. Thumbnail/optional-metadata failures degrade locally.
+
+Exploration, comparison, existing analysis panels, selected trends and modals retain lazy loading with `Suspense`/`ErrorBoundary`; chart/markdown libraries stay out of the initial home bundle. Each new screen owns its styles for direct hash entry.
+
+PWA safe-area spacing remains in the shell. The conservative worker caches static assets/icons, uses network-first document navigation with cached-shell fallback, and never caches `/api/*`. Saved metadata is not an offline API cache. Actual installation, device behavior and service-worker update/cache lifecycle remain separate validation work.
+
+### 7. Verification and code pointers
+
+Use [frontend.md](frontend.md#english) and [frontend/README.md](../../frontend/README.md) for the authoritative `typecheck`, `test`, `lint`, `build` and `test:e2e` commands. Test totals are intentionally not pinned in these references.
+
+Playwright builds the production bundle and tests it through a fresh loopback preview server with deterministic API/thumbnail mocks. Desktop and phone-emulated Chromium cases cover navigation/filter restoration, collection/archive behavior, comparisons/retries, CSV, refresh recovery, existing-screen availability, keyboard search, compact layouts and primary-action contrast. They do not validate a live AWS deployment or real YouTube/Bedrock streaming. Service workers are blocked, so these cases are not installed-PWA/cache or physical iOS Safari validation.
+
+- [App shell](../../frontend/src/App.tsx), [exploration](../../frontend/src/components/ExplorerPanel.tsx), [comparison](../../frontend/src/components/ComparePanel.tsx), [selection tray](../../frontend/src/components/ComparisonTray.tsx)
+- [Shared styles](../../frontend/src/styles.css), [exploration styles](../../frontend/src/explorer.css), [comparison styles](../../frontend/src/comparison.css), [modal focus](../../frontend/src/components/Modal.tsx)
+- [Browser config](../../frontend/playwright.config.ts), [browser cases](../../frontend/e2e/workspace.spec.ts), [fixtures](../../frontend/e2e/fixtures.ts)
+- [Frontend reference](frontend.md), [API reference](api.md), [ADR-003](../decisions/ADR-003-hash-url-state-and-local-personalization.md), [ADR-004](../decisions/ADR-004-source-aware-discovery-and-comparison.md)
 
 <a id="korean"></a>
 ## 한국어
 
-### 1. 개요
-SPA의 프레젠테이션 계층이다(톱바 로고·페이지 타이틀은 "YOUTUBE TREND MONITOR"로 개명 — 구 TREND RADAR, 레이아웃 콘셉트는 그대로다). 톱바의 기존 탭 스타일 상단 메뉴가 URL 해시(`#/`, `#/series`, `#/trends`, `#/topic/<rowKey>`, `?v=<videoId>[&m=1][&c=<chartId>]` — 뒤로/앞으로·새로고침·공유 링크 동작. ADR-003)에 실린 3화면을 전환한다 — "홈"(히어로 빌보드, 선택 콘텐츠 추이 패널, 인사이트 칩, 가로 스냅 스트립 옆 넷플릭스식 주제 사이드바), "시계열 추이"(영상 시계열 패널), "점유율 · 리포트"(카테고리 점유율 추이 + AI 브리핑) — 여기에 모달 4종(퀴즈·테마·전역 검색·단축키 도움말), 토스트, 오프라인 배너, 스켈레톤 로딩, 영역별 오류 경계가 더해지며, 테마 10종 CSS 커스텀 프로퍼티 시스템과 테마 무관 고정 차트 팔레트로 스타일링한다. 기존 3탭 레이아웃(`src/tabs/`, `Card`/`CardGrid`/`Badge` 컴포넌트)은 2026-08-14 개편(ADR-001)에서 삭제됐고, 영상 상세 모달(`DetailModal.tsx`)은 선택 흐름 개편에서 삭제됐다.
+### 1. 화면과 내비게이션
 
-### 2. 구성요소
+기존 피드·분석 패널을 유지하면서 발견·저장·비교를 연결한다.
 
-화면 구성(상단 메뉴가 3화면을 전환하며, 2~5항이 "홈" 화면이다):
-
-1. **톱바** — "YOUTUBE TREND MONITOR" 그라디언트 로고, 상단 메뉴(버튼 3개 "홈"/"시계열 추이"/"점유율 · 리포트"를 담은 라운드 세그먼트 박스 — `.nav-tabs` 999px 알약 컨테이너, 활성 탭은 `background: var(--accent)` + `color: var(--on-cta)`. `role="tablist"`, `App.tsx`의 `VIEWS`, `view`는 해시 라우트에서 파생. 전환 시 navigate + 최상단 스크롤), 상태 문구 "수집 HH:MM · 다음 N분 후"(KST `formatClockKst` + `minutesToNextCollection`. 스냅샷이 2시간 이상 묵으면 `.last-at.stale`의 "N시간 지연"), 아이콘 버튼 — 검색(`/`, `⌘K`)·새로고침(진행 중 스피너)·테마·포인터 기기에서만 단축키 도움말. 로고는 `#/`로 가는 링크다 (`App.tsx`)
-2. **히어로 빌보드** — 기본은 전체 1위 영상: `maxresdefault` 배경 이미지 + `onError` 시 저장된 썸네일 폴백, 차트인 시간(`N시간째 차트인`), 첫 진입 칩(`오늘 첫 진입`), 보러가기·관심(`.btn-icon`, 저장 시 채움)·공유·퀴즈 버튼, 메타 줄의 "N시간 전 업로드". 콘텐츠 블록은 `videoId` key라 전환마다 `hero-in` 페이드/슬라이드가 재생되고 `.hero-bg`는 28초 느린 줌을 돈다(둘 다 reduced-motion에서 정지). 차트 유래 선택은 "YouTube Music 차트 N위", 차트 밖 관심 영상은 "지금은 차트 밖 · 관심 영상"으로 표기한다. 타일을 클릭하면 넷플릭스 빌보드처럼 그 카드로 전환된다 — 제목, 카테고리 칩(`.hero-cat`), 간단한 소개 `description`(`.hero-desc`), YouTube 링크, "홈 화면으로" 해제 버튼 — 그리고 페이지가 최상단으로 스크롤된다. 표시 중인 카드에 `tags.comment`가 있으면 AI 한 줄 분석(`.hero-ai` — "AI" `.ai-chip` 텍스트 칩이 앞에 붙는다)이 표시된다 (`Hero.tsx`)
-3. **선택 콘텐츠 추이 패널** — 선택 카드의 순위/조회수 차트를 담은 "선택한 콘텐츠 추이". 카드가 선택된 동안에만 히어로 바로 아래 표시된다 (`SelectedTrend.tsx`)
-4. **인사이트 칩** — 백엔드가 계산한 한 줄 요약, LLM 미사용 (`InsightChips.tsx`)
-5. **사이드바 + 스냅 스트립** — 고정(sticky) 좌측 사이드바(`Sidebar.tsx`, 홈 행에서 파생된 주제 목록: "홈" + 행별 항목을 `.side-head` 헤더 랭킹/YouTube Music/AI 추천/분야/국가/채널로 묶음. 1024px 미만은 헤더를 숨긴 가로 칩 바)가 `Row.tsx` 스트립 옆에 붙고, 스트립은 `/api/home` 순서대로 렌더한다: top10(큰 순위 숫자 — 20개 운반, 홈은 10개 표시) → accel → new("오늘 첫 진입") → climb("순위 역주행") → chart(YouTube Music 5행) → topic → vibe("힐링이 필요할 때"/"도파민 충전소") → category → region → spotlight(채널 3행 — AWS/Anthropic/OpenAI). 클라이언트 행 — 관심 영상(`kind: 'bookmarks'`, "내 관심 영상", 차트 밖 항목은 "지금은 차트 밖"), 지난 방문 이후(`kind: 'since'`, "지난 방문 이후 새로 뜬 영상"), 퀴즈 결과(`kind: 'quiz'`) — 는 그 위에 삽입하고, 인사이트 칩과 스트립 사이에 Top30 분야 분포 바(`CategoryBar.tsx`)가 놓이며, "지금 뜨는 채널" 아바타 스트립(`ChannelStrip.tsx`)은 급증 행 뒤(급증 행이 없으면 top10 뒤)에 끼워진다. 사이드바 주제를 선택하면 스트립이 그 주제의 TOP 20 빅넘버 포커스 뷰로 바뀐다. 타일에는 좌상단 순위 칩(`.tile-rank`)·업로드 경과 칩(`.age`)·상시 통계 줄이 붙고(TOP 10 타일은 6시간 순위 `Sparkline` 추가), 화면 아래 행은 IntersectionObserver가 근접을 감지하기 전까지 스켈레톤 타일로 지연 렌더되며, hover/focus(정밀 포인터 전용, 350ms 지연) 시 넷플릭스식 미리보기 팝오버(`PreviewCard.tsx` — 썸네일·제목·메타·`description`·"AI 브리핑" `.ai-chip` 라벨 + `tags.comment`·태그 칩)가 뜬다
-6. **서브 화면** — "시계열 추이"는 영상 시계열 패널(`VideoSeriesPanel`)과 "YouTube Music 시계열" 패널(`ChartSeriesPanel`), "점유율 · 리포트"는 카테고리 점유율 추이(`TrendsPanel`) + AI 브리핑(`BriefPanel`)을 담는다. 각각 `.page` 컨테이너(구 `.bottom`에서 개명)에 렌더하고, 새로고침이 `panelKey`로 세 화면의 패널을 모두 remount한다
-7. **모달과 오버레이** — 퀴즈, 테마 선택, 전역 검색(`SearchModal.tsx` — ↑/↓/Enter 콤보박스, 초성 검색), 단축키 도움말(`ShortcutsModal.tsx`). 모두 공통 셸(`Modal.tsx`: 배경 클릭/Escape 닫기, 선택적 `className`)을 공유한다. 여기에 토스트(`ToastProvider.tsx`, 하단 중앙, aria-live), `.offline-banner`, 맨 위로 `.fab-top` 버튼, `ErrorBoundary` 폴백(`.state-message`)이 더해진다
-
-| 구성요소 | 경로 | 목적 |
+| 화면 | 라우트 | 주요 내용 |
 |---|---|---|
-| 앱 셸 | `frontend/src/App.tsx` | 톱바 + `.nav-tabs` 상단 메뉴(`view`/`focus`/`selected`/`chart`는 `useRoute`의 해시 라우트에서 파생. 사용자 동작은 `navigate`, 데이터 정정은 `replace`. 전환 시 최상단 스크롤), `/api/home` 60초 silent 폴링 + 세대 토큰 가드(silent 실패는 기존 화면 유지, 폴링은 활성 화면과 무관하게 지속, 수동 새로고침은 silent + 토스트), URL에서 해석한 선택 카드(chart 행은 `selectFromRow`가 `music`/`chartId` 전달, 관심 타일은 `selectBookmarked`가 출처 복원. 타일 클릭 → 히어로 빌보드 + 최상단 스크롤), 사이드바 `focus`(TOP 20 포커스 뷰 — 폴링으로 주제 소실 시 URL을 홈으로 정정), 클라이언트 행 관심/지난 방문/퀴즈, `CategoryBar` → 분야 포커스, 관심/공유 액션 + 토스트, 오프라인 배너 + 재연결 재폴링, 단일 `modal` 상태(퀴즈/테마/검색/도움말), `Suspense` + `ErrorBoundary` 안의 `lazy()` 서브 화면·모달, `useShortcuts`, 서브 화면 패널 `panelKey` remount |
-| 히어로 | `frontend/src/components/Hero.tsx` | 빌보드 — 기본은 전체 1위, 타일 선택 시 그 카드(제목, `.hero-cat` 칩, `.hero-desc` 소개문, `tags.comment` 있으면 "AI" `.ai-chip` 포함 AI 한 줄 분석 `.hero-ai`, 시청 링크, "홈 화면으로" 해제 버튼)로 전환. 시청 CTA는 선택 출처(`music` prop)로 분기한다 — 차트 유래 선택은 YouTube Music("▶ YouTube Music에서 듣기"), 그 외는 YouTube("▶ 보러가기"). maxres 배경 + videoId 단위 `onError` 폴백, 차트인 시간, NEW 칩, "N시간 전 업로드" 메타, 보러가기/관심(`aria-pressed`)/공유/퀴즈 액션. `.hero-info`의 `key={videoId}`가 `hero-in` 연출을 재생하고 `.hero-bg`는 느리게 줌한다. 차트 유래 선택은 "YouTube Music 차트 N위", rank 0 관심 영상은 "지금은 차트 밖 · 관심 영상" |
-| 인사이트 칩 | `frontend/src/components/InsightChips.tsx` | `insights[]` 문자열 렌더. 비어 있으면 숨김 |
-| 행/타일 | `frontend/src/components/Row.tsx` | 스크롤 스냅 스트립 + hover 화살표. `Tile`·`TopTile`(넷플릭스식 큰 순위 숫자가 썸네일에 겹침) — 통계 줄 상시 표시. `TopTile`은 `rankHistory` `Sparkline`을 덧붙이고, 둘 다 `.age` 업로드 칩을 달며, `RankChip`은 rank 0에서 숨고, `meta` prop으로 통계 줄을 대체할 수 있다. `eager`가 아니면 IntersectionObserver(600px 마진)가 행을 볼 때만 타일을 마운트한다(그 전에는 스켈레톤 타일). `limit` prop 표시 절단(top10은 20개 운반, 홈은 10개 표시). 제목 힌트 칩(AI 태깅 · 추정/시간당 증가 기준/기준선에 없던 신규 차트인/순위 상승폭 기준/공식 채널 인기 영상/YouTube Music 공식 차트). 좌상단 순위 칩(`.tile-rank`, rank <= 3이면 액센트 — 분야 행은 분야 내 순위, 나머지는 전체 순위), 배지, 팝오버 트리거(350ms 지연, `(hover: hover) and (pointer: fine)` 전용. mouseleave/blur·캡처 단계 scroll·resize·Escape·폴링에 의한 카드 소실 시 닫힘), 썸네일 소프트 폴백 |
-| 사이드바 | `frontend/src/components/Sidebar.tsx` | 고정 좌측 주제 목록(`.sidebar`/`.side-item` — 13.5px 굵기 700, 활성은 800 + 액센트 좌측 보더) — `rowKey`/`sideLabel`로 홈 행에서 파생하고 `GROUPS`가 `.side-head` 헤더(랭킹(top10/accel/new/climb)/YouTube Music/AI 추천(topic/vibe — vibe 라벨은 힐링/도파민)/분야/국가/채널 — letter-spacing 강조. chart 라벨은 "YouTube Music · " 접두 제거, spotlight 라벨은 " 인기 영상" 제거(AWS/Anthropic/OpenAI))로 묶는다. 1024px 미만에서는 가로 스크롤 칩 바(알약형 `.side-item`, 헤더 숨김, 그룹 가로 배치)로 전환 |
-| 채널 스트립 | `frontend/src/components/ChannelStrip.tsx` | "지금 뜨는 채널" 행 — 원형 아바타 카드(`.chan-card`, 순위 칩 재사용)가 채널 YouTube 페이지를 새 탭으로 연다. 구독/총 조회수/급상승 기여를 표기하고 `subscribers`가 null이면 "구독자 비공개" |
-| 미리보기 팝오버 | `frontend/src/components/PreviewCard.tsx` | hover 중인 타일 위에 뜨는 body 포털 박스 — `position: fixed`, 시각 전용(`pointer-events: none`), `max-height: min(392px, 100vh - 16px)`. 썸네일, 제목(`.pv-title`), 메타(`.pv-meta`), 소개문(`.pv-desc`), "AI 브리핑" 라벨 + `tags.comment`(`.pv-ai`), 태그 칩 |
-| 퀴즈 모달 | `frontend/src/components/QuizModal.tsx` | 3문항 → `POST /api/quiz` → 유형명 + 홈 맨 위 맞춤 행 추가 |
-| 테마 모달 | `frontend/src/components/ThemeModal.tsx` | `themes.ts`의 테마 10종 스와치 |
-| 선택 콘텐츠 추이 | `frontend/src/components/SelectedTrend.tsx` | 히어로 아래 "선택한 콘텐츠 추이" 패널 — 선택 카드의 시계열 차트. 빈 시계열은 정상 상태다(전체 Top30 진입 영상만 기록) |
-| 시계열 차트 | `frontend/src/components/HistoryCharts.tsx` | 공용 순위+조회수 차트 쌍 + 로그/선형 토글 — `SelectedTrend`·`VideoSeriesPanel`이 사용(삭제된 `DetailModal.tsx` 대체) |
-| 영상 시계열 패널 | `frontend/src/components/VideoSeriesPanel.tsx` | "시계열 추이" 화면 — Top30 영상 셀렉터(`/api/trending?scope=all`) + `PeriodToggle`(기본 168h) 시계열 차트. 구 추이 분석 탭 흐름 복원 |
-| 차트 시계열 패널 | `frontend/src/components/ChartSeriesPanel.tsx` | 같은 화면의 "YouTube Music 시계열" 패널 — `/api/home`의 chart 행으로 차트+곡 셀렉터 구성. `/api/charts/{chartId}/videos/{videoId}/history` 기반 시계열 차트(`PeriodToggle` 기본 168h, `maxRank={20}`). 선택 곡의 "YouTube Music에서 듣기" 링크(`.music-link`) 포함 |
-| 기간 토글 | `frontend/src/components/PeriodToggle.tsx` | 시계열 패널들과 `TrendsPanel`이 공유하는 알약 토글(`.period-toggle` 캡슐, `.period-btn.active`는 액센트 채움) — 기본 `PERIODS` 24시간/일주일/한 달 = 24/168/720시간, `periods` prop으로 교체 가능(TrendsPanel은 48/168/720) |
-| 시계열 훅 | `frontend/src/useVideoHistory.ts` | 세대 가드 포함 `/api/videos/{id}/history` 로드 — `useVideoHistory(videoId, hours)`로 파라미터화(기본 168). 위 두 패널이 공유 |
-| 추이 패널 | `frontend/src/components/TrendsPanel.tsx` | 카테고리 점유율 스택 AreaChart + 진입/이탈 BarChart — `PeriodToggle`(48시간/일주일/한 달, 커스텀 `periods` prop, 기본 48h). `stepHours > 1`이면 "N시간 간격 샘플" 표기. categories와 trend 로드 effect를 분리해 기간 토글 시 카테고리 재요청·패널 전체 플래시가 없다 |
-| 브리핑 패널 | `frontend/src/components/BriefPanel.tsx` | LLM 3버튼 패널(오늘의 브리핑/어제와 비교/추이 리포트) — `GET /api/brief/stream` 스트리밍 소비. 파이프라인 트레이스(`.brief-steps` — 실행 중 ⋯/완료 ✓/실패 ✗ + ms), rAF 배칭 마크다운 스트리밍, in-band error 시 부분 결과 경고(`.brief-error`), 503 잠금(`.brief-locked`). LLM 본문은 마크다운, 상태/오류 문구는 평문 렌더 |
-| 모달 셸 | `frontend/src/components/Modal.tsx` | 공통 다이얼로그 — `role="dialog"`, 포커스 트랩, 배경 클릭·Escape 닫기. 선택적 `className`(검색 모달의 `search-modal`은 `.modal-bg:has(.search-modal)`로 박스를 넓히고 상단 정렬) |
-| 스타일 토큰 | `frontend/src/styles.css` | `[data-theme]` CSS 변수 세트 10종(기본 `neon-hunter`, 라이트는 `cotton-candy`) + 파생 별칭(`--bg-elevated`, `--border` 등). 제목 그라디언트 액센트 바(`.row h2::before`/`.panel h2::before`, 3px accent→accent2)와 공용 `.ai-chip` 텍스트 칩 포함. 나눔스퀘어 자체 호스팅 `@font-face` 3종(R=400, B=500-700, EB=800-900, `font-display: swap`)이 `font-family` 스택 최우선. standalone PWA 표시용 safe-area 인셋(`.topbar` `padding-top: max(12px, env(safe-area-inset-top))`, `body` `padding-bottom: env(safe-area-inset-bottom)`). 신규 패밀리: `.toasts`/`.toast`(+`.success`/`.error`), `.offline-banner`, `.fab-top`, `.sk*` 시머 스켈레톤(`@keyframes shimmer`), `.catbar*`, `.spark`(`.up`/`.down`/`.flat` → `--up`/`--down`/`--muted`), `.age`, `.chip-out`, `.btn-icon`, `.search-*`/`.sr-*`, `kbd`/`.shortcuts`, `.last-at.stale`, `hero-in`/`hero-zoom` 키프레임 — 모든 애니메이션은 전역 reduced-motion 규칙이 0으로 만든다 |
-| 차트 팔레트 | `frontend/src/chartColors.ts` | 테마 무관 고정 8색 팔레트. `seriesAccent`, `enteredColor`/`exitedColor` |
-| 테마 전환 | `frontend/src/theme.ts`, `frontend/src/themes.ts` | 루트 요소 `data-theme` + localStorage `yt-theme`. 스와치 hex 사본은 `themes.ts`에 있다(`styles.css`와 동기 유지). localStorage 불가 시 조용히 무시 |
-| 검색 모달 | `frontend/src/components/SearchModal.tsx` | `.search-modal`(넓은 상단 정렬): 결과 수 live가 붙은 `.search-box` 입력(16px — iOS 확대 방지), `.search-hint`, `.sr-item` 행(썸네일·제목·메타·출처 행 칩·순위)의 `.search-results` listbox — ↑/↓/Enter, `aria-activedescendant`, 초성 검색 |
-| 단축키 모달 | `frontend/src/components/ShortcutsModal.tsx` | 단일 목록 `SHORTCUTS`의 `kbd` 키 → 라벨 `.shortcuts` 그리드 |
-| 분야 분포 바 | `frontend/src/components/CategoryBar.tsx` | 인사이트 칩 아래 `.catbar`: `.catbar-seg` 버튼들의 `.catbar-track`(flex-grow = count, 팔레트 슬롯 색, 8% 이상 안쪽 라벨, 활성 `aria-pressed` 외곽선, 기타는 비활성·중립색) + `.catbar-legend`(760px 이하 숨김) |
-| 스파크라인 | `frontend/src/components/Sparkline.tsx` | TOP 10 타일의 `.spark` 인라인 SVG(`.tile .n`은 flex 행 — 왼쪽 통계, 오른쪽 스파크라인). 추세 클래스가 `--up`/`--down`/`--muted`로 칠한다 |
-| 스켈레톤 | `frontend/src/components/Skeleton.tsx` | `.sk` 시머 블록: `.hero-skeleton`, `.sk-chip`, `.sk-sidebar`, `.sk-tile`(`.top` 변형)의 `.sk-strip`, `.sk-panel` — 첫 로드 `HomeSkeleton`, `Row`의 지연 자리표시자, `Suspense` 폴백이 공유 |
-| 토스트 | `frontend/src/components/ToastProvider.tsx` | `.toast` 버튼(`.success`/`.error` 보더 톤, `rise-in` 애니메이션)의 `.toasts` 고정 하단 중앙 스택(safe-area 반영), `role="status" aria-live="polite"` |
-| 오류 경계 | `frontend/src/components/ErrorBoundary.tsx` | 화면·패널의 폴백으로 `.state-message`(문구 + "다시 시도")를 재사용 |
-| 맨 위로 | `frontend/src/components/BackToTop.tsx` | 600px 이상 스크롤 시 `.fab-top` 원형 버튼(고정 우하단, safe-area 반영) |
+| 홈 | `#/`, `#/topic/<rowKey>` | 히어로·선택 추이, 인사이트·분야 분포, 탐색 바로가기, 주제 사이드바와 영상 행이다. |
+| 영상 탐색 | `#/explore` | 검색·복합 필터, 출처별 정렬, 카드/표와 페이지 이동이다. |
+| 비교 분석 | `#/compare` | 최대 4개 출처별 이력, 지표·기간, 차트·요약·CSV다. 페이지 제목은 `영상 비교`다. |
+| 시계열 추이 | `#/series` | 일반 영상과 YouTube Music 선택기·이력 차트다. |
+| 점유율 · 리포트 | `#/trends` | 분야 점유율·진입/이탈 차트와 AI 브리핑 스트림이다. |
 
-차트 인벤토리(전부 recharts):
+관심 보관함은 `#/explore?saved=1`의 탐색 모드이며 제목은 `관심 보관함`이다. 헤더의 저장 버튼과 홈 탐색 바로가기에서 진입한다.
 
-- `TrendsPanel` — `/api/trends/categories?hours={48|168|720}` 기반 점유율 스택 AreaChart + 진입/이탈 BarChart(첫 버킷의 `entered`/`exited`는 null이라 둘째 버킷부터 그려진다)
-- `HistoryCharts` — 순위 LineChart(Y 반전, 도메인 1–`maxRank`, 기본 30)와 조회수 LineChart(로그/선형 토글). 렌더 위치는 세 곳 — `SelectedTrend`(히어로 아래, 168h 고정)와 `VideoSeriesPanel`(`PeriodToggle` 선택 시간, 둘 다 `useVideoHistory` 경유 `/api/videos/{id}/history`), `ChartSeriesPanel`(`/api/charts/{chartId}/videos/{videoId}/history`, `PeriodToggle` 기본 168h, `maxRank={20}` — 차트 밖 시각은 포인트 자체가 없어 선이 끊김). `windowHours` 모드에서는 X축이 [지금-기간, 지금]에 고정된 숫자 시간축이 된다(`bucketMs`/`formatMsKst`, 6등분 ticks, 48h 초과 시 M/D 눈금). 2시간 초과 공백에는 null 브레이커를 넣어 선을 보간 대신 끊고, `.coverage-note`가 "적재 N시간분 (X ~ Y)"를 표기한다 — N은 실제 포인트 수이고, 패널별 적재 조건 문구("급상승 목록/차트에 오른 동안에만 시간별로 적재됩니다")가 덧붙는다
-- 계열 색은 `chartColors.ts` 고정 팔레트를 쓰고, 차트 크롬(그리드·축·툴팁)은 테마 CSS 변수를 쓴다
+`App.tsx`는 이름이 있는 navigation 영역에 실제 해시 링크와 `aria-current="page"`를 둔다. 데스크톱은 아이콘과 전체 라벨을 쓰며 760px 이하에서는 같은 메뉴가 `홈 / 탐색 / 비교 / 시계열 / 리포트` 하단 고정 바로 바뀐다. 헤더 버튼은 좁은 형태로 유지한다. safe-area 여백과 비교 바·토스트·맨 위로 버튼의 위치는 하단 메뉴를 고려한다.
 
-### 3. 주요 결정
-- 차트 팔레트는 테마별 세트가 아닌 테마 무관 고정 8색 배열 하나다. 테마 10종 전부 카드 배경 위에 차트를 올리므로 동일한 중간 채도 hex가 양쪽에서 대비를 유지하고, recharts가 SVG fill/stroke에서 `var()`를 안정적으로 해석하지 않아 계열 색은 고정 hex를 유지한다. 색은 항목이 아닌 슬롯에 귀속되고, 진입/이탈은 CVD 검증을 통과한 blue/red 쌍(슬롯 1/4)을 재사용한다.
-- 배지 규칙은 nullable 파생 필드 계약을 따른다: `baseline === null` → 배지 없음(비교 불가), `prevRank === null` → NEW, `delta` 양수 → `▲n`, 음수 → `▼n`, `delta === 0` → `–`(`badge.same`, 실측 변동 없음). `viewsPerHour > 0`이면 `+N/시`를 표기한다. null과 0을 절대 혼용하지 않는다.
-- 모든 타일은 좌상단 순위 칩(`.tile-rank`, rank <= 3이면 액센트 스타일)을 단다: 분야 행은 분야 내 순위, 나머지 행은 전체 순위를 표시한다.
-- LLM이 실제로 생성한 본문만 마크다운(`react-markdown` + `remark-gfm`)으로 렌더하고, 상태/오류 문구는 평문으로 렌더한다. `rehype-raw`는 계속 금지다 — LLM 출력의 raw HTML 렌더는 XSS 경로를 연다.
-- 테마의 단일 진실은 `styles.css`의 `[data-theme]` 변수 세트다. `themes.ts`는 미리보기 스와치 사본을 들고, `index.html` 부트스트랩이 첫 페인트 전에 테마를 적용하며 구값을 마이그레이션한다(`dark` → `neon-hunter`, `light` → `cotton-candy`).
-- 썸네일은 소프트 실패한다 — 타일은 깨진 이미지를 중립 폴백 블록으로 교체하고, 히어로는 `maxresdefault` 실패(`onError`) 시 저장된 썸네일로 폴백한다.
-- 미리보기 팝오버와 히어로 AI 줄은 우아하게 강등된다: `description` 도입 이전 스냅샷이나 `comment` 도입 이전 태그 버킷의 카드는 해당 줄만 생략된다 — 플레이스홀더를 표시하지 않는다.
-- 타일 미리보기는 인라인 확장이 아니라 body 포털 팝오버다: `pointer-events: none`으로 클릭·hover는 밑의 타일이 계속 받고, fixed 좌표 박스는 스트립 overflow 클리핑을 벗어난다. 정밀 포인터 게이트(호출 시점 평가)가 터치 탭에 팝오버가 붙어 떨어지지 않는 것을 막고, scroll(캡처 단계 — 스트립 내부 스크롤까지 커버)/resize/Escape/카드 소실이 전부 닫기 조건이라 앵커 rect가 낡기 전에 닫힌다.
-- 상단 메뉴는 라우터 없는 라운드 세그먼트 박스다: `.nav-tabs`가 999px 알약 컨테이너이고 활성 탭을 `var(--accent)`로 채운다. 전경 토큰은 `--on-accent`가 아니라 `--on-cta`다 — 전 테마 `#000`인 `--on-accent`는 neon-hunter accent 위에서 4.46:1로 AA 미달이다. `view` 상태 하나가 3화면을 전환하고, 전환 시마다 최상단으로 스크롤하며, 서브 화면은 `.page` 컨테이너(구 `.bottom`에서 개명)에 놓인다. 60초 홈 폴링은 활성 화면과 무관하게 돈다.
-- 사이드바와 포커스 뷰는 새 시각 언어를 더하지 않는다: 사이드바 항목은 행 제목의 수식을 걷어낸 짧은 라벨(`sideLabel`)이고, 포커스 뷰는 어떤 주제든 `top10` 빅넘버 행 스타일을 재사용해 TOP 20을 보여준다 — 하나의 스트립 레이아웃이 홈과 포커스를 모두 담당한다.
-- UI는 설계상 이모지를 쓰지 않는다: 백엔드 행 제목이 평문으로 온다("지금 한국 급상승 TOP 10", "조회수 급증 중", "오늘 첫 진입", "순위 역주행", "YouTube Music · …" 차트 제목 5행, "힐링이 필요할 때"/"도파민 충전소", 스포트라이트 제목 "{이름} 인기 영상", 분야명 원문, "미국은 지금" — "추정" 수식은 제목이 아니라 AI 행 힌트에 있다). 인사이트 칩에도 이모지가 없고, 프론트 라벨("테마", "내 취향 찾기", "홈", 태깅 안내문)도 이모지를 걷어냈다. 시각적 앵커는 제목 그라디언트 바, `.side-head` 그룹 헤더, `.ai-chip` 텍스트 칩(히어로 줄 "AI", 팝오버 "AI 브리핑" — `.pv-ai-label` 삭제)이 담당한다.
-- 타이포그래피는 자체 호스팅 나눔스퀘어 웹폰트다: `src/assets/fonts/`의 woff2 3종을 가중치 400/500-700/800-900에 매핑하고 `font-display: swap`(시스템 폰트 선표시 후 교체)을 쓴다. Vite가 해시 자산으로 번들해 CloudFront/ALB 경계 안에서 외부 폰트 CDN 없이 서빙된다. 네이버 나눔글꼴 라이선스는 웹 임베딩을 허용한다. 폰트에 없는 글리프는 라벨에서 뺀다 — 히어로 해제 버튼은 ✕ 기호를 제거하고 "홈 화면으로"로 표기한다.
-- 설치형 PWA(아이폰/아이패드 홈 화면)로도 동작한다: standalone 표시 + `black-translucent` 상태 바 + `viewport-fit=cover` 조합이라 톱바와 body에 safe-area 인셋을 둬 노치·홈 인디케이터와 콘텐츠가 겹치지 않게 한다. theme/background 색은 기본 테마의 `#0b0b12`와 일치한다.
-- 화면 상태는 컴포넌트 상태가 아니라 URL 해시다(ADR-003): 상단 메뉴·사이드바 주제·히어로 선택(`v`에 YouTube Music 유래 `m=1` 또는 차트 곡 `c=<chartId>`)이 전부 해시를 navigate하므로 브라우저 뒤로가기·새로고침·공유 링크가 같은 화면에 도달한다. 메뉴의 시각 언어는 바뀌지 않았다. 차트 곡은 "YouTube Music 차트 N위"로 표기되고 선택 추이 패널에 차트 시계열이 그려진다.
-- 로딩은 문장이 아니라 그림이다: 첫 로드는 `HomeSkeleton`(실제 레이아웃 자리의 히어로·칩·사이드바·행 시머 블록), 화면 아래 행은 뷰포트에 근접할 때까지 스켈레톤 타일, 지연 패널은 `PanelSkeleton`을 보여준다. 시머, 히어로 `hero-in`/`hero-zoom` 전환, 토스트 `rise-in`은 모두 CSS 애니메이션이라 기존 전역 `prefers-reduced-motion` 규칙이 전부 멈춘다.
-- 개인 상태는 기기에 남는다: 관심 영상("내 관심 영상"), "지난 방문 이후" 기준, 테마가 localStorage에 있다. 차트 밖 관심 영상은 타일은 유지하되 순위 칩·조회수를 빼고 "지금은 차트 밖"으로 읽히며, 히어로는 "지금은 차트 밖 · 관심 영상"으로 표기한다. 관심/공유/새로고침/재연결 피드백은 인라인 배너 대신 토스트 스택 하나(최대 3, aria-live polite)를 거친다.
-- 검색은 로드된 홈 데이터 위의 클라이언트 콤보박스다 — 제목·채널·분야·태그, 그리고 한글 초성 매칭 — 결과 행은 각 영상이 실린 행(출처 칩)을 보여주고, 모달 셸을 공유하며 타일 클릭과 같은 방식으로 결과를 연다.
-- Top30 분야 분포 바는 정의 순서 슬롯으로 차트 팔레트를 재사용하고(새 색 없음) 내비게이션을 겸한다: 세그먼트를 누르면 그 분야 TOP 20 포커스 뷰가 열리고, 기타는 중립색·비활성이다. TOP 10 타일은 추세 색의 6시간 순위 `Sparkline`을 얻되 타일 크기는 그대로다.
-- 시간 맥락은 상대적이고 보인다: 타일·팝오버·히어로의 "N시간 전 업로드", 톱바의 다음 정시 수집 카운트다운, 스냅샷이 2시간 묵으면 붉은 톤(`.last-at.stale`)으로 바뀌어 낡은 데이터가 조용히 지나가지 않는다.
+본문 건너뛰기는 해시를 바꾸지 않고 `main-content`에 포커스를 옮긴다. 화면 전환은 해당하지 않는 히어로/주제 선택을 지우되 비교 선택은 유지한다. URL 조건은 [frontend.md](frontend.md#korean)를 따르며 페이지 번호와 모바일 필터 펼침은 로컬 UI 상태다.
 
-### 4. 코드 포인터
-- `frontend/src/App.tsx` — 화면 구성, 폴링·세대 가드, 선택 카드 상태, 모달 상태
-- `frontend/src/components/Row.tsx`, `frontend/src/components/PreviewCard.tsx` — 순위 칩/배지/속도 규칙, `Tile`/`TopTile`, hover 팝오버
-- `frontend/src/components/Sidebar.tsx` — 주제 목록, `rowKey`/`sideLabel`, 칩 바 브레이크포인트
-- `frontend/src/components/HistoryCharts.tsx`, `frontend/src/components/TrendsPanel.tsx` — 차트 인벤토리
-- `frontend/src/components/SelectedTrend.tsx`, `frontend/src/components/VideoSeriesPanel.tsx`, `frontend/src/useVideoHistory.ts` — 선택 추이·영상 시계열 흐름
-- `frontend/src/components/BriefPanel.tsx` — SSE 스트림 소비, `.brief-steps` 트레이스, 마크다운/평문 렌더 분기
-- `frontend/src/styles.css` — 테마 토큰 세트 10종과 파생 별칭
-- `frontend/src/chartColors.ts` — 고정 팔레트와 강조색 헬퍼
-- `frontend/src/theme.ts`, `frontend/src/themes.ts`, `frontend/index.html` — 테마 지속화와 부트스트랩 마이그레이션
-- `frontend/src/components/SearchModal.tsx`, `frontend/src/components/ShortcutsModal.tsx` — 검색 콤보박스와 단축키 도움말
-- `frontend/src/components/CategoryBar.tsx`, `frontend/src/components/Sparkline.tsx`, `frontend/src/components/Skeleton.tsx` — 분야 분포 바, 순위 스파크라인, 스켈레톤
-- `frontend/src/components/ToastProvider.tsx`, `frontend/src/components/ErrorBoundary.tsx`, `frontend/src/components/BackToTop.tsx`, `frontend/src/components/Icons.tsx` — 토스트, 오류 폴백, 맨 위로, 아이콘 세트
-- `frontend/src/router.ts` — 상단 메뉴·사이드바·히어로 선택 뒤의 해시 라우트 문법
+### 2. 탐색과 보관함
 
-### 5. 상호 참조
-- 관련 모듈: `frontend/src/components/`
-- 관련 ADR: [ADR-001](../decisions/ADR-001-trend-radar-single-page-redesign.md) (단일 페이지 개편, 제외 행 결정), [ADR-003](../decisions/ADR-003-hash-url-state-and-local-personalization.md) (해시 URL 상태, localStorage 한정 개인화)
-- 관련 런북: 아직 없음
-- 관련 레이어: [frontend.md](frontend.md), [api.md](api.md)(nullable 파생 필드 계약, `/api/home`·`/api/quiz` 계약)
+`ExplorerPanel.tsx`는 `h1`, 링크 공유와 전체 결과 CSV 동작에 이어 다음 컨트롤을 제공한다.
 
-Last updated: 2026-09-07
+- `영상 탐색 검색`은 로드된 제목·채널·주제와 한글 초성 검색을 지원한다.
+- `관심 영상`, 출처·카테고리·순위 움직임 필터를 제공한다. 한국 전체·음악·해외·채널 그룹과 피드에 있는 개별 차트/국가를 고를 수 있다.
+- 적용 중인 필터는 칩으로 해제한다. 초기화는 현재 보관함/보기 모드를 유지한다.
+- 순위·출처별, 시간당 증가, 조회수, 업로드, 저장 시각으로 정렬한다. `카드 보기`·`표 보기`는 `aria-pressed`를 제공한다.
+- 결과 수를 live 영역으로 알리고 24개 단위로 `이전`·`다음`을 제공한다. 페이지 이동은 결과 영역에 포커스를 옮기고 스크롤한다. 조건/정렬 변경은 첫 페이지로 돌아가며 보기 방식 변경은 페이지를 유지한다.
+
+모바일에서는 `상세 필터`가 `aria-expanded`/`aria-controls`로 출처·카테고리·움직임 컨트롤을 펼친다. 검색과 보관함 접근은 계속 보인다. 표는 자체 컨테이너 안에서 가로 스크롤한다.
+
+카드와 표는 같은 저장·비교 동작을 사용한다. 4개를 고르면 추가 비교는 비활성화되지만 이미 고른 항목은 제거할 수 있다. CSV는 현재 페이지가 아닌 전체 검색 결과를 내보낸다. 검색 결과가 없으면 전체 탐색으로 돌아갈 수 있고, 빈 보관함은 저장 방법을 안내한다.
+
+순위는 출처 라벨과 함께 읽는다. 출처를 먼저 필터링하고 영상을 유일화한다. topic/vibe는 한국 전체 순위 의미를 유지하며 음악 차트·분야·국가·채널은 각 출처 기준이다. 출처별 정렬은 라벨 순서가 아닌 정규 출처 범위와 숫자 순위 순서다. null이나 미제공 통계는 `—`, 실측 0은 값으로 표시한다.
+
+보관 카드는 저장 정보를 유지하고 `현재 목록 밖 · 저장 정보`를 표시하며 현재 수치를 만들어내지 않는다. 보관된 음악은 음악 전체·해당 차트 필터에도 남는다. 북마크의 선택적 `categoryId`로 카테고리를 필터링하며 구형 기록은 이름 조회를 사용한다. 음악 상세도 차트 식별자를 유지하고 한국/다른 차트 순위를 빌리지 않는다. 앱 셸을 사용할 수 있으면 홈 조회 성공 없이 저장 정보를 볼 수 있지만 최신 이력은 네트워크가 필요하다. 저장소 거절은 세션 한정 동작으로 알리며 저장 한도에서 기존 항목을 조용히 지우지 않는다.
+
+### 3. 비교 흐름
+
+`ComparisonTray.tsx`는 비교 화면 밖에서 선택을 유지해 보여준다. 개별 제거·데스크톱 비우기·분석 진입을 제공하며 모바일에서는 하단 내비게이션 위에 놓인다. 식별자는 `{videoId, chartId}`이고 같은 곡도 차트가 다르면 별개 선택이다.
+
+`ComparePanel.tsx`는 `h1`과 직접 import하는 `comparison.css`를 사용한다. `#/compare`로 바로 들어와도 탐색 CSS가 먼저 로드될 필요가 없다.
+
+| 컨트롤 | 동작 |
+|---|---|
+| `24시간`, `일주일`, `한 달` | 24/168/720시간을 선택하며 기본은 일주일이다. 가로축은 관측점 범위가 아닌 선택 기간으로 고정한다. |
+| `조회수`, `첫 관측 대비 증가`, `순위` | 조회수, 첫 조회수 관측 대비 증가, 순위를 고른다. 눌림 상태를 제공하며 순위 1위가 위쪽이다. |
+| 영상 범례 | 고정 색상·선 패턴·A–D 표식, 제목과 `이력 출처` 라벨로 구분한다. 메타데이터가 없으면 영상 ID와 보관/미확인 안내를 쓴다. |
+| `제거`, `다시 시도`, `다시 조회` | 선택한 출처만 제거하거나 실패/빈 이력을 다시 읽는다. 다른 성공 이력은 유지한다. |
+| `영상 추가` / `다른 영상 찾기` | 탐색으로 돌아간다. 빈 비교에는 `영상 탐색하기`를 표시하고 필요하면 실패 이력 일괄 재시도를 제공한다. |
+| `비교 링크 공유`, `시계열 CSV` | 선택과 조건을 공유하거나 로드된 이력을 내보낸다. 요청 중이거나 관측이 없으면 CSV를 비활성화하고 로드된 선택 수를 안내한다. |
+
+관측되지 않은 시간은 선을 끊는다. 증가량은 선택 창 안의 첫 조회수 관측 기준이며 고정 기간 성장률이 아니다. 조회수 관측 한 번으로는 계산하지 않는다. 실측 0과 음수 정정을 보존한다. 영상별 로딩·오류·빈 상태를 범례에 표시하므로 일부 실패가 전체 차트를 대체하지 않는다.
+
+요약은 caption과 행/열 머리글이 있는 가로 스크롤 표다. 관측 수, 마지막 조회수/순위, 첫 관측 대비 증가와 KST 관측 범위를 표시한다. 알 수 없는 셀은 접근성 라벨을 가진다. 서로 다른 차트 순위는 같은 기준이 아니므로 출처도 계속 표시한다. 차트는 키보드 탐색을 지원하고 표는 텍스트 요약을 제공한다.
+
+비교 CSV에는 출처/ID, UTC 시각, 모든 지표와 빈 결측값이 포함된다. 탐색과 비교 모두 공용 BOM·인용·수식 방어 구현을 사용하며 화면별 직렬화기를 만들지 않는다.
+
+### 4. 기존 홈과 분석 동작
+
+아래 컴포넌트는 `frontend/src/components/`에 있다.
+
+| 영역 | 유지하는 동작 |
+|---|---|
+| `Hero.tsx` | 기본은 전체 선두 영상이며 선택 시 해당 출처나 보관 상태를 표시한다. 시청/음악 링크, 저장·공유·비교, 퀴즈와 선택 해제를 유지한다. 소개·AI 코멘트가 없으면 생략하고 이미지 폴백·reduced-motion을 유지한다. |
+| `Row.tsx`, `Sidebar.tsx` | 가로 스트립과 출처별 TOP 20 포커스 뷰다. 화면 아래 행은 IntersectionObserver/스켈레톤으로 지연 렌더한다. 사이드바는 피드에서 주제를 파생하고 작은 화면에서 가로 칩 바로 바뀐다. 큰 순위 숫자 스타일을 재사용해도 출처는 바뀌지 않는다. |
+| `PreviewCard.tsx` | 정밀 포인터에서 지연 표시하는 body 포털 미리보기다. 시각 전용이며 blur/leave, 스크롤, 크기 변경, Escape와 카드 소실 시 닫힌다. |
+| `InsightChips.tsx`, `CategoryBar.tsx`, `Sparkline.tsx`, `ChannelStrip.tsx` | 규칙 기반 인사이트, 분야 이동, 상위 영상 순위 스파크라인과 채널 통계다. null 구독자 수는 비공개/미제공 정보다. |
+| `SearchModal.tsx`, `QuizModal.tsx` | 초성·출처·결과 수 안내·키보드 선택을 갖춘 로드 데이터 검색과 `/api/quiz`를 통한 3문항 추천이다. |
+
+차트 구성은 다음과 같다.
+
+| 컴포넌트 | 데이터와 표현 |
+|---|---|
+| `HistoryCharts.tsx` | 반전 순위 축과 조회수 선형/로그 토글을 갖춘 공용 차트 쌍이다. `windowHours`로 시간축을 고정하고 적재 범위를 안내하며 기존 긴 공백 처리를 유지한다. |
+| `SelectedTrend.tsx`, `VideoSeriesPanel.tsx`, `ChartSeriesPanel.tsx` | 히어로 아래 선택 추이는 168시간이며 일반 영상·음악 차트/곡 패널은 24/168/720시간을 제공한다. 이력 API의 출처를 유지하고 빈 이력은 정상 데이터 상태다. 보관 상세는 현재 선택 추이 패널을 숨긴다. |
+| `TrendsPanel.tsx` | 분야 점유율 누적 면적 차트와 진입/이탈 막대 차트다. 기간은 48/168/720시간이며 `stepHours > 1`은 샘플 간격을 안내한다. 첫 버킷의 null을 0으로 만들지 않는다. |
+| `ComparePanel.tsx` | 여러 출처의 이력을 고정 기간에 표시하며 결측 시간을 끊고 앞 절의 요약을 제공한다. |
+
+화면 시각은 브라우저 시간대와 관계없이 `format.ts`의 KST 변환을 쓰며 시계열 CSV는 UTC 시각임을 명시한다.
+
+`BriefPanel.tsx`는 `오늘의 브리핑`, `어제와 비교`, `추이 리포트`를 유지한다. UI report 모드는 스트림 API의 `mode=trend`에 대응한다. `step`, `delta`, `done`, `error` 이벤트를 처리하고 프레임마다 마크다운 갱신을 모은다. 실패 시 부분 결과와 안내를 유지하며 503 응답은 잠금 상태로 표시한다. 교체·언마운트는 세대 가드와 취소로 보호한다. 생성 본문만 `react-markdown`/`remark-gfm`으로 읽고 상태·오류는 평문이다. `rehype-raw`는 허용하지 않는다.
+
+### 5. 피드백·키보드·포커스
+
+홈 첫 로드와 지연 패널 폴백은 스켈레톤을 쓴다. 갱신 실패는 마지막 성공 피드를 보존하며 인라인 재시도를 제공한다. 오프라인 안내와 토스트는 별도로 유지한다. 영역별 오류 경계가 차트/마크다운 실패를 격리하고, 배포 지연 청크 실패는 새로고침 중심으로 복구한다.
+
+`Modal.tsx`는 대화상자로 포커스를 옮기고 Tab/Shift+Tab을 가둔다. Escape/배경 클릭으로 닫고 이전 포커스를 복원한다. 검색은 combobox/listbox와 위/아래/Enter, active-descendant 추적을 사용한다. 결과 수·토스트·상태는 포커스를 빼앗지 않고 알린다. 작은 화면에서도 포커스 표시와 스크롤 가능한 표를 유지한다.
+
+단축키의 진실은 `useShortcuts.ts`다. `1` 홈, `2` 시계열, `3` 점유율/리포트, `4` 탐색, `5` 비교이며 `/` 또는 Cmd/Ctrl+K는 검색, `r`은 갱신, `t`는 테마, `?`는 도움말이다. 일반 단축키는 입력·조합 중 무시하고 Cmd/Ctrl+K는 검색 명령으로 유지한다. 모달이 열리면 전역 핸들러를 끄고 대화상자가 키보드를 처리한다.
+
+### 6. 테마·지연 로드·PWA
+
+`styles.css`의 테마 토큰 10종을 `themes.ts` 스와치와 `index.html` 부트스트랩 ID에 맞춘다. 기본은 `neon-hunter`, 라이트 테마는 `cotton-candy`다. `--on-cta` 같은 테마별 전경 예외는 기본 토큰 뒤에 선언해 주요 버튼의 의도한 대비를 유지한다. 자체 호스팅 나눔스퀘어, 숫자 자릿수 정렬과 공용 아이콘을 사용한다.
+
+선 색은 `chartColors.ts`, 그리드·축·툴팁은 테마 변수를 쓴다. 비교는 패턴과 텍스트 라벨도 제공한다. CSS 애니메이션과 JavaScript 스크롤은 reduced-motion을 따른다. 썸네일·선택 메타데이터 실패는 해당 영역에서 처리한다.
+
+탐색·비교·기존 분석·선택 추이·모달은 `Suspense`/`ErrorBoundary`와 지연 로드를 유지한다. 차트/마크다운 라이브러리를 홈 초기 번들에 넣지 않는다. 새 화면은 직접 해시 진입에도 동작하도록 자기 스타일을 로드한다.
+
+셸의 PWA safe-area 여백을 유지한다. 워커는 정적 자산/아이콘을 캐시하고 문서를 network-first 후 저장된 셸로 폴백하며 `/api/*`는 캐시하지 않는다. 저장 메타데이터는 오프라인 API 캐시가 아니다. 실제 설치·기기 동작·서비스 워커 갱신과 캐시 수명은 별도 검증 대상이다.
+
+### 7. 검증과 코드 포인터
+
+`typecheck`, `test`, `lint`, `build`, `test:e2e` 실행 기준은 [frontend.md](frontend.md#korean)와 [frontend/README.md](../../frontend/README.md)를 따른다. 변하는 테스트 개수는 문서에 고정하지 않는다.
+
+Playwright는 프로덕션 번들을 빌드하고 새 로컬 preview 서버에서 결정적 API/썸네일 모의 응답으로 검증한다. 데스크톱·휴대전화 에뮬레이션 Chromium 사례는 이동/필터 복원, 보관함·보관 상태, 비교/재시도, CSV, 갱신 복구, 기존 화면 접근, 키보드 검색, 좁은 배치와 주요 버튼 대비를 다룬다. 라이브 AWS 배포나 실제 YouTube/Bedrock 스트리밍을 검증하지 않는다. 서비스 워커를 차단하므로 설치형 PWA/캐시나 실제 iOS Safari 검증도 아니다.
+
+- [앱 셸](../../frontend/src/App.tsx), [탐색](../../frontend/src/components/ExplorerPanel.tsx), [비교](../../frontend/src/components/ComparePanel.tsx), [선택 바](../../frontend/src/components/ComparisonTray.tsx)
+- [공통 스타일](../../frontend/src/styles.css), [탐색 스타일](../../frontend/src/explorer.css), [비교 스타일](../../frontend/src/comparison.css), [모달 포커스](../../frontend/src/components/Modal.tsx)
+- [브라우저 설정](../../frontend/playwright.config.ts), [브라우저 사례](../../frontend/e2e/workspace.spec.ts), [fixtures](../../frontend/e2e/fixtures.ts)
+- [프론트 레퍼런스](frontend.md), [API 레퍼런스](api.md), [ADR-003](../decisions/ADR-003-hash-url-state-and-local-personalization.md), [ADR-004](../decisions/ADR-004-source-aware-discovery-and-comparison.md)
+
+Last updated: 2026-09-13

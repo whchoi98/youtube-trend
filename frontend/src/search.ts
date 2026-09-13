@@ -72,7 +72,10 @@ export function decomposeJamo(s: string): string {
 
 // 카드의 rank가 한국 급상승 전체(Top30) 순위인 행 — 분야·국가·채널·차트 행의 rank는
 // 그 행 안의 1..N 로컬 순위라 전체 순위와 섞어 정렬·표시할 수 없다
-const KR_RANK_KINDS = new Set<RowKind>(['top10', 'accel', 'new', 'climb', 'quiz', 'since'])
+// topic/vibe도 backend.build_rows의 all_items를 그대로 나누므로 전체 순위를 유지한다.
+export const KR_RANK_KINDS: ReadonlySet<RowKind> = new Set([
+  'top10', 'accel', 'new', 'climb', 'quiz', 'since', 'topic', 'vibe',
+])
 
 function rankKindOf(kind: RowKind): SearchEntry['rankKind'] {
   if (KR_RANK_KINDS.has(kind)) return 'kr'

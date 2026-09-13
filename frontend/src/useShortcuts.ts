@@ -19,6 +19,8 @@ export const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ['1'], label: '홈' },
   { keys: ['2'], label: '시계열 추이' },
   { keys: ['3'], label: '점유율 · 리포트' },
+  { keys: ['4'], label: '영상 탐색' },
+  { keys: ['5'], label: '비교 분석' },
   { keys: ['r'], label: '새로고침' },
   { keys: ['t'], label: '테마' },
   { keys: ['?'], label: '단축키 도움말' },
@@ -67,6 +69,8 @@ export function useShortcuts(handlers: ShortcutHandlers, enabled: boolean) {
       if (key === '1' || code === 'Digit1') ref.current.onView('home')
       else if (key === '2' || code === 'Digit2') ref.current.onView('series')
       else if (key === '3' || code === 'Digit3') ref.current.onView('trends')
+      else if (key === '4' || code === 'Digit4') ref.current.onView('explore')
+      else if (key === '5' || code === 'Digit5') ref.current.onView('compare')
       else if (key.toLowerCase() === 'r' || code === 'KeyR') ref.current.onRefresh()
       else if (key.toLowerCase() === 't' || code === 'KeyT') ref.current.onTheme()
     }

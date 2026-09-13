@@ -77,3 +77,43 @@ export function CloseIcon() {
     </svg>
   )
 }
+
+export function CompassIcon() {
+  return <svg {...base}><circle cx="12" cy="12" r="9" /><path d="m16 8-2.5 5.5L8 16l2.5-5.5L16 8Z" /></svg>
+}
+
+export function CompareIcon() {
+  return <svg {...base}><path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7" /></svg>
+}
+
+export function GridIcon() {
+  return <svg {...base}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
+}
+
+export function TableIcon() {
+  return <svg {...base}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M9 4v16" /></svg>
+}
+
+export function DownloadIcon() {
+  return <svg {...base}><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>
+}
+
+export function ArrowRightIcon() {
+  return <svg {...base}><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+}
+
+export function HomeIcon() {
+  return <svg {...base}><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" /></svg>
+}
+
+export function ChartIcon() {
+  return <svg {...base}><path d="M3 3v18h18M6 15l4-5 4 3 6-8" /></svg>
+}
+
+export function ReportIcon() {
+  return <svg {...base}><path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M9 12h6M9 16h6" /></svg>
+}
+
+export function FilterIcon() {
+  return <svg {...base}><path d="M3 7h4m6 0h8M3 17h10m6 0h2" /><circle cx="10" cy="7" r="3" /><circle cx="16" cy="17" r="3" /></svg>
+}

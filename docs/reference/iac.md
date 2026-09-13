@@ -19,10 +19,10 @@ CDK Python app provisioning everything as the single stack `YoutubeTrendsStack`:
 | CloudFront behaviors | `infra/stacks/service.py` | Default behavior CACHING_OPTIMIZED for static assets; `/api/*` CACHING_DISABLED + ALL_VIEWER_EXCEPT_HOST_HEADER + ALLOW_ALL methods |
 
 ### 3. Key Decisions
-- Always run CDK as `npx aws-cdk@2` — the system-installed cdk is version-incompatible with this app.
-- Secret values never enter the template: `scripts/deploy.sh` pushes them to Secrets Manager (`youtube-trends/app`) beforehand and the stack references the secret by name only.
-- No Bedrock IAM policy is granted to the task role — Bedrock uses Bearer auth by design (org SCP denies SigV4 InvokeModel in this region).
-- `ORIGIN_VERIFY_TOKEN` from `.env` pins the shared-secret header; without it a new token is generated per synth (harmless but churns CloudFront+ALB on each deploy).
+- Always run CDK as `npx aws-cdk@2` (use `synth --quiet` for validation) — the system-installed cdk is version-incompatible with this app.
+- Application API keys are pushed to Secrets Manager by `scripts/deploy.sh` and referenced by name/ARN. The separate `ORIGIN_VERIFY_TOKEN` is embedded in CloudFront/ALB template properties; keep generated assemblies out of git and do not print or publish their values.
+- The code grants no Bedrock invocation policy to the ECS task role; it sends the supplied Bearer token to the Converse REST endpoint. Account-level authorization is not provisioned or verified by this application.
+- `ORIGIN_VERIFY_TOKEN` from `.env` pins the shared-secret header; without it a new token is generated per synth (updates CloudFront/ALB together and can cause a propagation window).
 - `RemovalPolicy.DESTROY` on the table — capstone scale, teardown convenience over retention.
 - Deployment circuit breaker with rollback; `min_healthy_percent=100`, `max_healthy_percent=200`.
 
@@ -34,8 +34,8 @@ CDK Python app provisioning everything as the single stack `YoutubeTrendsStack`:
 
 ### 5. Cross-references
 - Related modules: `infra/`, `scripts/`
-- Related ADRs: none yet
-- Related runbooks: none yet
+- Related ADR: [source-aware workspace without new infrastructure](../decisions/ADR-004-source-aware-discovery-and-comparison.md)
+- Related runbooks: [deployment](../runbooks/deploy-production.md), [secret rotation](../runbooks/secret-rotation.md)
 - Related layers: [infrastructure.md](infrastructure.md), [security.md](security.md), [data.md](data.md)
 
 <a id="korean"></a>
@@ -55,9 +55,9 @@ CDK Python 앱이 단일 스택 `YoutubeTrendsStack`으로 DynamoDB 테이블, E
 
 ### 3. 주요 결정
 - CDK는 항상 `npx aws-cdk@2`로 실행한다 — 시스템 설치 cdk는 이 앱과 버전이 비호환이다.
-- 시크릿 값은 템플릿에 절대 넣지 않는다: `scripts/deploy.sh`가 먼저 Secrets Manager(`youtube-trends/app`)에 push하고 스택은 이름 참조만 한다.
-- 태스크 롤에 Bedrock IAM 정책을 부여하지 않는다 — Bedrock은 설계상 Bearer 인증이다(조직 SCP가 이 리전의 SigV4 InvokeModel을 거부).
-- `.env`의 `ORIGIN_VERIFY_TOKEN`으로 공유 비밀 헤더를 고정한다. 없으면 synth마다 새로 생성된다(무해하나 배포마다 CloudFront·ALB가 갱신된다).
+- 앱 API 키는 `scripts/deploy.sh`가 Secrets Manager에 기록하고 이름/ARN으로 참조한다. 별도의 `ORIGIN_VERIFY_TOKEN`은 CloudFront/ALB 템플릿 속성에 들어가므로 생성된 어셈블리를 git에 넣거나 값을 출력·공개하지 않는다.
+- 코드는 ECS 태스크 역할에 Bedrock 호출 정책을 부여하지 않고 전달받은 Bearer 토큰으로 Converse REST를 호출한다. 계정별 권한을 이 앱이 생성하거나 검증하지 않는다.
+- `.env`의 `ORIGIN_VERIFY_TOKEN`으로 공유 비밀 헤더를 고정한다. 없으면 synth마다 새로 생성된다(CloudFront·ALB 갱신 시 전파 시간이 생길 수 있다).
 - 테이블은 `RemovalPolicy.DESTROY`다 — 캡스톤 규모라 보존보다 정리 편의를 우선한다.
 - 배포 서킷브레이커 + 롤백, `min_healthy_percent=100`, `max_healthy_percent=200`.
 
@@ -69,8 +69,8 @@ CDK Python 앱이 단일 스택 `YoutubeTrendsStack`으로 DynamoDB 테이블, E
 
 ### 5. 상호 참조
 - 관련 모듈: `infra/`, `scripts/`
-- 관련 ADR: 아직 없음
-- 관련 런북: 아직 없음
+- 관련 ADR: [새 인프라 없이 구성한 탐색·비교](../decisions/ADR-004-source-aware-discovery-and-comparison.md)
+- 관련 런북: [배포](../runbooks/deploy-production.md), [키 회전](../runbooks/secret-rotation.md)
 - 관련 레이어: [infrastructure.md](infrastructure.md), [security.md](security.md), [data.md](data.md)
 
-Last updated: 2026-08-04
+Last updated: 2026-09-13

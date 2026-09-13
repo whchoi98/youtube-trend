@@ -6,8 +6,7 @@
 <a id="english"></a>
 ## English
 
-Layer-by-layer implementation guides. Each file follows the same 5-section
-structure (Overview / Components / Key Decisions / Code Pointers / Cross-references).
+Layer-by-layer implementation guides. Each guide covers its responsibilities, contracts, decisions and source files; section structure follows the needs of that layer. Frontend and UI also document exploration, comparison, resilience and browser verification.
 
 <!-- AUTO-MANAGED:index -->
 | Layer | File | Status |
@@ -22,13 +21,14 @@ structure (Overview / Components / Key Decisions / Code Pointers / Cross-referen
 | Agent · LLM | [agent-llm.md](agent-llm.md) | present |
 <!-- /AUTO-MANAGED -->
 
-Last updated: 2026-08-18 (managed by /init-project, /add-reference-doc, /sync-docs)
+Latest verification: [workspace](../verification/2026-09-13-workspace-upgrade.md), [production deployment](../verification/2026-09-13-production-deployment.md).
+
+Last updated: 2026-09-13 (managed by /init-project, /add-reference-doc, /sync-docs)
 
 <a id="korean"></a>
 ## 한국어
 
-레이어별 구현 참조 문서다. 모든 파일이 동일한 5개 섹션 구조
-(개요 / 구성요소 / 주요 결정 / 코드 포인터 / 상호 참조)를 따른다.
+레이어별 구현 참조 문서다. 책임·계약·설계 결정·코드 포인터를 다루며 섹션 구성은 각 레이어에 맞춘다. 프론트엔드와 UI 문서는 탐색·비교·복구 동작과 브라우저 검증도 설명한다.
 
 <!-- AUTO-MANAGED:index-ko -->
 | 레이어 | 파일 | 상태 |
@@ -43,4 +43,6 @@ Last updated: 2026-08-18 (managed by /init-project, /add-reference-doc, /sync-do
 | Agent · LLM | [agent-llm.md](agent-llm.md) | 있음 |
 <!-- /AUTO-MANAGED -->
 
-최종 갱신: 2026-08-18 (/init-project, /add-reference-doc, /sync-docs가 관리)
+최신 검증: [워크스페이스](../verification/2026-09-13-workspace-upgrade.md), [프로덕션 배포](../verification/2026-09-13-production-deployment.md).
+
+최종 갱신: 2026-09-13 (/init-project, /add-reference-doc, /sync-docs가 관리)

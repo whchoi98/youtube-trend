@@ -62,6 +62,11 @@ describe('toggleBookmark without storage', () => {
     expect(readBookmarks()[0]).toMatchObject({ music: true, chartId: 'songs' })
   })
 
+  it('저장 시 카테고리 id를 보존해 오프라인 필터에서도 사용할 수 있다', () => {
+    toggleBookmark(card('video000001'), false, null)
+    expect(readBookmarks()[0]).toMatchObject({ categoryId: '10', category: '음악' })
+  })
+
   it('removeBookmark 는 해당 항목만 지운다', () => {
     toggleBookmark(card('a'), false, null)
     toggleBookmark(card('b'), false, null)

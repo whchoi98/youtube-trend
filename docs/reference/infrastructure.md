@@ -13,10 +13,12 @@ Container runtime and deployment pipeline. A multi-stage Docker build bundles th
 | Component | Path | Purpose |
 |---|---|---|
 | Multi-stage Dockerfile | `backend/Dockerfile` | Stage 1 `node:22-slim` builds the frontend; stage 2 `python:3.12-slim` runs uvicorn as non-root user `app` with `STATIC_DIR=/srv/static`. Build context is the repository root |
-| Deploy script | `scripts/deploy.sh` | Checks `.env` (exists, not git-tracked), pushes secrets to Secrets Manager, runs test gates (pytest, tsc+build), then `npx aws-cdk@2 deploy` and smoke |
+| Deploy script | `scripts/deploy.sh` | Checks `.env` (exists, not git-tracked), pushes secrets to Secrets Manager, runs test gates (pytest, TypeScript, Vitest and build), then `npx aws-cdk@2 deploy` and smoke |
 | Smoke script | `scripts/smoke.sh` | Post-deploy status-code checks against `<SiteUrl>`: healthz, SPA index, API contract (400/404), brief status recorded as INFO only |
 | App factory and SPA serving | `backend/app/main.py` | `create_app` factory, `/healthz` (no external dependency), static mount plus SPA catch-all with path-traversal guard and `no-cache` on `index.html`, `sw.js`, and `manifest.webmanifest` |
 | Hourly collector scheduling | `backend/app/main.py` | Lifespan starts an APScheduler cron job (`minute=0`, `hourly-collect`); SIGTERM shuts it down with `wait=False` so drain is never blocked |
+
+The 2026-09-13 rollout updated the existing stack to task revision 19 with only the application image changed. The new asset, ECS/ALB health and live browser flows were verified. `.dockerignore` excludes nested node_modules, Playwright artifacts and `.env` from the build context.
 
 ### 3. Key Decisions
 - Single container serves both SPA and API — no separate S3 static hosting, so one deploy unit and one origin.
@@ -33,8 +35,8 @@ Container runtime and deployment pipeline. A multi-stage Docker build bundles th
 
 ### 5. Cross-references
 - Related modules: `backend/`, `frontend/`, `scripts/`
-- Related ADRs: none yet (see `docs/decisions/` when added)
-- Related runbooks: none yet — deploy flow lives in `scripts/deploy.sh`
+- Related ADRs: [home composition](../decisions/ADR-001-trend-radar-single-page-redesign.md), [workspace](../decisions/ADR-004-source-aware-discovery-and-comparison.md)
+- Related runbook: [production deployment](../runbooks/deploy-production.md); latest [deployment evidence](../verification/2026-09-13-production-deployment.md)
 - Related layers: [iac.md](iac.md), [security.md](security.md), [api.md](api.md)
 
 <a id="korean"></a>
@@ -47,10 +49,12 @@ Container runtime and deployment pipeline. A multi-stage Docker build bundles th
 | 구성요소 | 경로 | 목적 |
 |---|---|---|
 | 멀티스테이지 Dockerfile | `backend/Dockerfile` | 스테이지 1 `node:22-slim`에서 프론트 빌드, 스테이지 2 `python:3.12-slim`에서 non-root 사용자 `app`으로 uvicorn 실행(`STATIC_DIR=/srv/static`). 빌드 컨텍스트는 저장소 루트다 |
-| 배포 스크립트 | `scripts/deploy.sh` | `.env` 검사(존재·비추적) → Secrets Manager push → 검증 게이트(pytest, tsc+build) → `npx aws-cdk@2 deploy` → 스모크 순으로 실행한다 |
+| 배포 스크립트 | `scripts/deploy.sh` | `.env` 검사(존재·비추적) → Secrets Manager push → 검증 게이트(pytest, TypeScript, Vitest, 빌드) → `npx aws-cdk@2 deploy` → 스모크 순으로 실행한다 |
 | 스모크 스크립트 | `scripts/smoke.sh` | 배포 후 `<SiteUrl>` 대상 상태 코드 검증. healthz, SPA index, API 계약(400/404)을 확인하고 brief는 INFO로만 기록한다 |
 | 앱 팩토리·SPA 서빙 | `backend/app/main.py` | `create_app` 팩토리, 외부 의존 없는 `/healthz`, 정적 마운트와 SPA catch-all(경로 traversal 가드, `index.html`·`sw.js`·`manifest.webmanifest` no-cache) |
 | 시간별 수집 스케줄링 | `backend/app/main.py` | lifespan에서 APScheduler cron(`minute=0`, `hourly-collect`) 기동. SIGTERM 시 `wait=False`로 종료해 drain을 막지 않는다 |
+
+2026-09-13 기존 스택을 태스크 정의 19로 갱신했으며 템플릿 변경은 앱 이미지뿐이었다. 새 자산·ECS/ALB 상태와 실제 브라우저 동작을 검증했다. `.dockerignore`는 중첩 node_modules, Playwright 산출물과 `.env`를 빌드 컨텍스트에서 제외한다.
 
 ### 3. 주요 결정
 - 단일 컨테이너가 SPA와 API를 함께 서빙한다 — 별도 S3 정적 호스팅 없이 배포 단위와 오리진을 하나로 유지한다.
@@ -67,8 +71,8 @@ Container runtime and deployment pipeline. A multi-stage Docker build bundles th
 
 ### 5. 상호 참조
 - 관련 모듈: `backend/`, `frontend/`, `scripts/`
-- 관련 ADR: 아직 없음 (`docs/decisions/` 추가 시 연결)
-- 관련 런북: 아직 없음 — 배포 절차는 `scripts/deploy.sh`에 있다
+- 관련 ADR: [홈 조합](../decisions/ADR-001-trend-radar-single-page-redesign.md), [워크스페이스](../decisions/ADR-004-source-aware-discovery-and-comparison.md)
+- 관련 런북: [프로덕션 배포](../runbooks/deploy-production.md), 최신 [배포 검증](../verification/2026-09-13-production-deployment.md)
 - 관련 레이어: [iac.md](iac.md), [security.md](security.md), [api.md](api.md)
 
-Last updated: 2026-08-18
+Last updated: 2026-09-13

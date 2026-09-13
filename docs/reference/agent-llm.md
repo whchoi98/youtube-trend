@@ -21,7 +21,7 @@ LLM layer: direct REST calls to the Bedrock Converse API (`global.anthropic.clau
 | Tag storage | `backend/app/store/table.py` | `get_tags`/`put_tags` keyed `TAGS#ALL` (pk, `keys.tags_pk()`) + `TS#{bucket}` (sk); tags stored as a JSON string, `TAGS_TTL_DAYS=2` |
 
 ### 3. Key Decisions
-- Bearer-only auth against the Converse REST endpoint — no boto3/SigV4, because the org SCP denies InvokeModel in this region and the key is issued outside the org.
+- The implementation uses Bearer authentication against the Converse REST endpoint, without boto3/SigV4 signing. It consumes the supplied key; issuing-account permissions and model access are deployment prerequisites, not something this application provisions.
 - Streaming keeps the same policy: `converse_stream` parses the AWS eventstream binary framing by hand instead of pulling in boto3's eventstream codec; a stream that ends without `messageStop` is treated as truncation and raised as `LlmUpstreamError` (502) rather than disguised as a normal completion. The SSE route caches only complete text (`if text and stop`), and client disconnect cancels the generator with a `finally` closing the Bedrock stream so tokens stop being consumed.
 - Cache-first per hour bucket: at most one generation per (kind, scope, hour); repeat clicks within the hour are served from DynamoDB with `cached: true`.
 - Missing token raises `LlmDisabled` → 503 with a Korean notice; LLM absence never breaks trending/trends endpoints.
@@ -45,7 +45,7 @@ LLM layer: direct REST calls to the Bedrock Converse API (`global.anthropic.clau
 ### 5. Cross-references
 - Related modules: `backend/app/llm/`, `backend/app/api/`, `backend/app/tagging.py`, `frontend/src/components/BriefPanel.tsx` (consumer), `frontend/src/components/Row.tsx`/`Hero.tsx` (`tags.comment` consumers)
 - Related ADRs: [ADR-001](../decisions/ADR-001-trend-radar-single-page-redesign.md) (quiz LLM personalization rejected)
-- Related runbooks: none yet
+- Related runbooks: [deployment](../runbooks/deploy-production.md), [secret rotation](../runbooks/secret-rotation.md)
 - Related layers: [api.md](api.md), [data.md](data.md) (report cache, tag storage), [security.md](security.md) (prompt laundering, Bearer decision)
 
 <a id="korean"></a>
@@ -66,7 +66,7 @@ LLM 계층이다. Bedrock Converse API(`global.anthropic.claude-sonnet-4-6`, 서
 | 태그 저장 | `backend/app/store/table.py` | pk `TAGS#ALL`(`keys.tags_pk()`) + sk `TS#{bucket}` 키의 `get_tags`/`put_tags`. tags는 JSON 문자열로 저장, `TAGS_TTL_DAYS=2` |
 
 ### 3. 주요 결정
-- Converse REST 엔드포인트에 Bearer 인증 전용으로 호출한다 — 조직 SCP가 이 리전 InvokeModel을 거부하고 키가 조직 밖 발급이므로 boto3/SigV4를 쓰지 않는다.
+- 구현은 boto3/SigV4 서명 없이 Converse REST 엔드포인트에 Bearer 인증으로 호출한다. 전달받은 키를 사용할 뿐이며 발급 계정의 권한·모델 접근은 배포 전제다. 앱이 이를 생성하지 않는다.
 - 스트리밍도 같은 정책을 지킨다: `converse_stream`은 boto3의 eventstream 코덱을 끌어오는 대신 AWS eventstream 바이너리 프레이밍을 직접 파싱한다. `messageStop` 없이 끝난 스트림은 절단으로 간주해 정상 완료로 위장하지 않고 `LlmUpstreamError`(502)를 던진다. SSE 경로는 완결 텍스트만 캐시하고(`if text and stop`), 클라이언트 disconnect 시 제너레이터가 취소되며 `finally`가 Bedrock 스트림을 닫아 토큰 소비를 멈춘다.
 - 시간 버킷 단위 캐시 우선: (kind, scope, 시각)당 생성은 최대 1회, 같은 시각의 반복 클릭은 DynamoDB에서 `cached: true`로 서빙한다.
 - 토큰 미설정은 `LlmDisabled` → 503 + 한국어 안내다. LLM 부재가 trending/trends 엔드포인트를 깨뜨리지 않는다.
@@ -90,7 +90,7 @@ LLM 계층이다. Bedrock Converse API(`global.anthropic.claude-sonnet-4-6`, 서
 ### 5. 상호 참조
 - 관련 모듈: `backend/app/llm/`, `backend/app/api/`, `backend/app/tagging.py`, `frontend/src/components/BriefPanel.tsx`(소비자), `frontend/src/components/Row.tsx`/`Hero.tsx`(`tags.comment` 소비자)
 - 관련 ADR: [ADR-001](../decisions/ADR-001-trend-radar-single-page-redesign.md)(퀴즈 LLM 개인화 기각)
-- 관련 런북: 아직 없음
+- 관련 런북: [배포](../runbooks/deploy-production.md), [키 회전](../runbooks/secret-rotation.md)
 - 관련 레이어: [api.md](api.md), [data.md](data.md)(리포트 캐시, 태그 저장), [security.md](security.md)(프롬프트 세탁, Bearer 결정)
 
-Last updated: 2026-08-16
+Last updated: 2026-09-13

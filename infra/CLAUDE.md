@@ -10,7 +10,7 @@ AWS CDK Python으로 전체 인프라를 정의한다. CloudFormation 스택은 
 
 ## Rules
 
-- synth/deploy는 반드시 `npx aws-cdk@2`를 쓴다 (`cd infra && npx aws-cdk@2 synth`). 시스템 설치 cdk는 버전 비호환이다.
+- synth/deploy는 반드시 `npx aws-cdk@2`를 쓴다 (`cd infra && npx aws-cdk@2 synth --quiet`). 시스템 설치 cdk는 버전 비호환이다.
 - ALB 접근 경계는 이중이다: CloudFront origin-facing prefix list SG(`pl-22a6434b`)로 네트워크 계층을 좁히고, CloudFront가 붙이는 `X-Origin-Verify` 비밀 헤더를 ALB 리스너 규칙에서 검증한다. 어느 한쪽도 제거하지 않는다.
-- 시크릿은 Secrets Manager 이름 참조만 한다 (`sm.Secret.from_secret_name_v2`, 기본 이름 `youtube-trends/app`). 시크릿 값은 `scripts/deploy.sh`가 미리 push 하며, CDK 코드·템플릿·출력 어디에도 값이 나타나면 안 된다.
+- 앱 API 키는 Secrets Manager 이름/ARN으로 참조하고 `scripts/deploy.sh`가 기록한다. `ORIGIN_VERIFY_TOKEN`은 별도로 CloudFront/ALB 템플릿에 포함된다. `synth --quiet`로 값 출력을 막고 생성된 어셈블리는 git에서 제외·보호한다. 키나 토큰을 코드·로그·커밋에 노출하지 않는다.
 - VPC 모드 기본값은 `existing`(`VPC_NAME` lookup)이다. lookup은 계정 컨텍스트가 필요하므로 synth 실패 시 `CDK_DEFAULT_ACCOUNT`/리전(ap-northeast-2) 컨텍스트부터 확인한다.

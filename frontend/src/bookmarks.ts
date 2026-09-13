@@ -16,6 +16,8 @@ export interface Bookmark {
   channel: string
   thumbnail: string
   category: string
+  /** Older bookmarks only retain the category name. */
+  categoryId?: string
   /** YouTube Music 차트 유래 — 링크 분기 */
   music: boolean
   /** 실린 차트 id — 선택 추이를 차트 시계열로 그린다(없으면 null) */
@@ -52,6 +54,7 @@ export function parseBookmarks(raw: string | null): Bookmark[] {
       channel: typeof b.channel === 'string' ? b.channel : '',
       thumbnail: typeof b.thumbnail === 'string' ? b.thumbnail : '',
       category: typeof b.category === 'string' ? b.category : '',
+      categoryId: typeof b.categoryId === 'string' && /^\d{1,3}$/.test(b.categoryId) ? b.categoryId : undefined,
       music: b.music === true,
       chartId: typeof b.chartId === 'string' && b.chartId ? b.chartId : null,
       savedAt: typeof b.savedAt === 'string' ? b.savedAt : '',
@@ -109,7 +112,7 @@ export function toggleBookmark(card: HomeCard, music: boolean, chartId: string |
   }
   const next: Bookmark = {
     videoId: card.videoId, title: card.title, channel: card.channel,
-    thumbnail: card.thumbnail, category: card.category,
+    thumbnail: card.thumbnail, category: card.category, categoryId: card.categoryId,
     music: music || chartId !== null, chartId, savedAt: now.toISOString(),
   }
   return { saved: true, persisted: write([next, ...list].slice(0, BOOKMARKS_MAX)) }

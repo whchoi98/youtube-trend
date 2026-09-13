@@ -17,11 +17,15 @@ Collect YouTube KR trending data hourly and explore it on the Trend Monitor UI �
 
 ## Overview
 
-YouTube Trends is a capstone application that collects YouTube KR trending data every hour and presents it on **Trend Monitor**, a single-page app with three screens on the top menu (home / time-series trends / category share · reports). The home screen is a Netflix-style feed with a hero billboard, AI-tagged card rows, a taste quiz, and 10 color themes. The backend is FastAPI + DynamoDB, the frontend is a React 19 SPA, and AWS CDK deploys the CloudFront/ALB/Fargate architecture.
+YouTube Trends is a capstone application that collects YouTube KR trending data every hour and presents it on **Trend Monitor**, a single-page app with five screens on the top menu (home / explore / compare / time-series trends / category share · reports). The home screen is a Netflix-style feed with a hero billboard, AI-tagged card rows, a taste quiz, and 10 color themes. The backend is FastAPI + DynamoDB, the frontend is a React 19 SPA, and AWS CDK deploys the CloudFront/ALB/Fargate architecture.
 
 ## Features
 
-- **Trend Monitor home** — A home feed (`GET /api/home`, refreshed every 60 seconds): a hero billboard for the overall #1 video (chart-in tenure, NEW chip), rule-based insight chips (no LLM), and scroll-snap card rows — overall Top-10, fastest rising by views/hour, today's first entries, rank comebacks, AI topic/vibe rows, and 8 fixed category rows (Music, Gaming, Entertainment, News & Politics, Sports, Film & Animation, Science & Technology, Comedy). Rank delta badges against the previous snapshot and NEW markers for first-time entries are kept on every card.
+- **Video explorer and collection** — Combine Korean initial-consonant search with source, category, rank-movement and saved-video filters; sort by rank, views, hourly increase, publication time or save time. Switch between cards and a table, browse 24 results per page, and export every matching result as CSV. Manage up to 50 bookmarks directly, including titles that have left their chart.
+- **Four-video comparison** — Compare views, increase since the first observation, and rank across 24 hours, one week or one month. Music-chart identity is preserved; missing hours break lines, unknown values stay blank, and individual failures can be retried. A summary table, time-series CSV and shareable comparison links complete the workspace.
+- **Mobile and resilience upgrade** — Bottom navigation, collapsible filters, an accessible comparison tray and corrected theme contrast. API deadlines/cancellation, visibility-aware polling and retained-data error messages improve recovery; saved details remain usable when the home API fails. Production-build browser tests cover desktop/mobile flows. See [frontend/README.md](frontend/README.md).
+
+- **Trend Monitor home** — A home feed (`GET /api/home`, refreshed every 60 seconds while visible and online): a hero billboard for the overall #1 video (chart-in tenure, NEW chip), rule-based insight chips (no LLM), and scroll-snap card rows — overall Top-10, fastest rising by views/hour, today's first entries, rank comebacks, AI topic/vibe rows, and 8 fixed category rows (Music, Gaming, Entertainment, News & Politics, Sports, Film & Animation, Science & Technology, Comedy). Rank delta badges against the previous snapshot and NEW markers for first-time entries are kept on every card.
 - **Country rankings** — Top-20 rows for the US, Japan, the UK, and India.
 - **YouTube Music official charts** — 5 chart rows; every track deep-links to music.youtube.com.
 - **Channel ranking and spotlights** — A trending-channel ranking that combines subscriber and total-view counts, plus channel spotlight rows (AWS, Anthropic, OpenAI) at the bottom of the feed.
@@ -56,7 +60,7 @@ flowchart TD
 
 ## Prerequisites
 
-- Node.js 22 or later (frontend build; same version as the Docker image build stage)
+- Node.js 22.12+ (22.x), 24.x, or 26+ (frontend build; same version as the Docker image build stage)
 - Python 3.12 (backend run/test; same version as the Docker runtime stage)
 - Docker — `cdk deploy` builds the backend container image locally
 - AWS CLI v2 with credentials configured for the target account/region (`ap-northeast-2`)
@@ -66,7 +70,7 @@ flowchart TD
 
 ```bash
 # Clone the repository
-git clone https://github.com/whchoi98/youtube-trends.git
+git clone https://github.com/whchoi98/youtube-trend.git youtube-trends
 cd youtube-trends
 
 # Prepare secrets
@@ -95,13 +99,15 @@ To rerun only the smoke test:
 
 ### Live Deployment Record
 
+The discovery/comparison workspace was redeployed to the existing stack on 2026-09-13. The ECS rollout, all smoke checks, and live desktop/mobile exploration, comparison and CSV checks passed. See the [deployment record](docs/verification/2026-09-13-production-deployment.md).
+
 On 2026-08-04, `YoutubeTrendsStack` was actually deployed and verified in the `ap-northeast-2` region with `./scripts/deploy.sh`.
 
 - **Deployment**: 20 resources, 338 seconds.
 - **SiteUrl**: https://d2y73ug3aaah05.cloudfront.net
 - **Smoke**: all 6 checks in `./scripts/smoke.sh` (healthz, SPA index, trending, categories, bad scope 400, 404 control) passed (6/6).
 - **First snapshot**: hourly collection is aligned to the cron boundary and ran exactly at 14:00 UTC. Verified 30 items for `all` plus 10 items per category stored.
-- **LLM**: the first call to Bedrock `global.anthropic.claude-sonnet-4-6` (global inference ID, Bearer authentication) succeeded and generated the briefing and trend report. Calling again within the same hour returned `cached=true`, confirming the once-per-hour token cap works as intended. `daily` mode returned 409 (expected — no baseline) because 24 hours of comparison data had not accumulated yet.
+- **LLM**: the first call to Bedrock `global.anthropic.claude-sonnet-4-6` (global inference ID, Bearer authentication) succeeded and generated the briefing and trend report. Calling again within the same hour returned `cached=true`, confirming reuse of the completed hourly cache entry. `daily` mode returned 409 (expected — no baseline) because 24 hours of comparison data had not accumulated yet.
 - **Security measurements**: direct access to the ALB DNS name does not even connect (the prefix-list SG blocks access from outside the CloudFront origin-facing ranges). Unregistered `/api/*` paths return 404 (not the SPA fallback — see the "API Documentation" section below).
 
 Note: account-dependent stack outputs such as `AlbDns` and `TableName` differ across accounts and redeployments — the record above is for this single deployment.
@@ -165,7 +171,7 @@ Switch with `VPC_MODE` in `.env`.
 #### `AWS_BEARER_TOKEN_BEDROCK` (optional)
 
 - This app calls Bedrock with a **Bearer token, not SigV4/IAM** (`backend/app/llm/bedrock.py`). The ECS task role is granted no Bedrock-related IAM policy at all.
-- **In accounts where an organization SCP denies `InvokeModel` in the Seoul region (`ap-northeast-2`)**, a key issued inside that SCP-bound organization/account cannot bypass it. Bearer authentication does not go through the IAM policy evaluation path, so the SCP cannot block it — but that does not mean Bedrock API key issuance is allowed in the SCP-bound account itself. In practice you must bring a **key issued in a separate account/organization without the SCP restriction**.
+- Supply a Bedrock key that is authorized for the configured model and endpoint. This application sends the supplied token; it does not create account permissions or verify the issuing organization. Diagnose access failures using the actual account configuration and upstream status.
 - If the key is left empty, deployment proceeds normally: the LLM endpoints (`POST /api/brief`, `POST /api/trends/report`) are disabled with 503 (`enabled: false`) and AI tagging is skipped (the home feed still works — tag-based rows are simply omitted). The remaining features (home feed, Top-10 rows, categories, charts, quiz) are unaffected.
 
 #### Key Rotation Procedure (common)
@@ -206,13 +212,21 @@ youtube-trends/
 
 ## Testing
 
-```bash
-# Backend: 143 tests
-cd backend && .venv/bin/pytest tests/ -q
+Run these commands from the repository root:
 
-# Frontend gate: type check + build
-cd frontend && npx tsc --noEmit && npm run test && npm run build
+```bash
+# Backend
+(cd backend && .venv/bin/pytest tests/ -q)
+
+# Frontend: type check, unit tests, lint and production build
+(cd frontend && npm run typecheck && npm run test && npm run lint && npm run build)
+
+# Browser regression (install Chromium once)
+(cd frontend && npx playwright install chromium)
+(cd frontend && npm run test:e2e)
 ```
+
+Browser tests use the production bundle with deterministic test APIs; they do not need AWS or YouTube keys. Override `E2E_PORT` if the default port is occupied. See the [development verification](docs/verification/2026-09-13-workspace-upgrade.md) and [live deployment verification](docs/verification/2026-09-13-production-deployment.md) for the recorded results and their scope.
 
 ## API Documentation
 
@@ -220,7 +234,7 @@ The base path is `/api`. Every error response has the form `{"error": "<Korean m
 
 | # | Method · Path | Description | Success | Main errors |
 |---|---|---|---|---|
-| 1 | `GET /api/trending?scope=` | Top-30 list. `scope` is `all` or a category ID (default `all`) | 200 (`[]` if no snapshot) | 400 invalid `scope` |
+| 1 | `GET /api/trending?scope=` | Overall Top30 or category Top20. `scope` is `all` or a category ID (default `all`) | 200 (`[]` if no snapshot) | 400 invalid `scope` |
 | 2 | `GET /api/categories` | Fixed list of 8 categories | 200 | — |
 | 3 | `GET /api/videos/{video_id}/history?hours=` | Per-video view/rank history. `hours` 1-720 (default 168) | 200 | 400 out-of-range `hours` (FastAPI validation) |
 | 4 | `GET /api/charts/{chart_id}/videos/{video_id}/history?hours=` | Per-track time series for a YouTube Music chart. `hours` 2-720 (default 168) | 200 `{chartId, videoId, points}` | 400 unknown `chart_id` / out-of-range `hours` |
@@ -269,7 +283,7 @@ No license has been declared for this project. Until a license is added, all rig
 ## Contact
 
 - Maintainer: [whchoi98](https://github.com/whchoi98)
-- Issues: https://github.com/whchoi98/youtube-trends/issues
+- Issues: https://github.com/whchoi98/youtube-trend/issues
 - Email: whchoi98@gmail.com
 
 ---
@@ -280,11 +294,15 @@ No license has been declared for this project. Until a license is added, all rig
 
 ## 개요
 
-YouTube Trends는 YouTube KR 인기 급상승 데이터를 시간 단위로 수집해 **Trend Monitor** — 상단 메뉴 3화면(홈 / 시계열 추이 / 점유율·리포트)으로 구성된 단일 페이지 앱 — 로 보여주는 캡스톤 애플리케이션입니다. 홈 화면은 히어로 빌보드, AI 태깅 카드 행, 취향 퀴즈, 10종 컬러 테마를 갖춘 넷플릭스형 피드입니다. 백엔드는 FastAPI + DynamoDB, 프론트엔드는 React 19 SPA이며, AWS CDK로 CloudFront/ALB/Fargate 구성을 배포합니다.
+YouTube Trends는 YouTube KR 인기 급상승 데이터를 시간 단위로 수집해 **Trend Monitor** — 상단 메뉴 5화면(홈 / 영상 탐색 / 비교 분석 / 시계열 추이 / 점유율·리포트)으로 구성된 단일 페이지 앱 — 로 보여주는 캡스톤 애플리케이션입니다. 홈 화면은 히어로 빌보드, AI 태깅 카드 행, 취향 퀴즈, 10종 컬러 테마를 갖춘 넷플릭스형 피드입니다. 백엔드는 FastAPI + DynamoDB, 프론트엔드는 React 19 SPA이며, AWS CDK로 CloudFront/ALB/Fargate 구성을 배포합니다.
 
 ## 주요 기능
 
-- **Trend Monitor 홈** — 홈 피드(`GET /api/home`, 60초 주기 갱신)입니다. 전체 1위 영상의 히어로 빌보드(차트인 시간·NEW 칩), 규칙 기반 인사이트 칩(LLM 미사용), 스크롤 스냅 카드 행 — 전체 Top-10, 시간당 조회수 급상승, 오늘 첫 진입, 순위 역주행, AI 주제/무드 행, 8개 고정 카테고리(음악/게임/엔터테인먼트/뉴스·정치/스포츠/영화·애니메이션/과학기술/코미디) 행 — 으로 구성됩니다. 직전 스냅샷 대비 순위 변동(델타 배지)과 신규 진입(NEW) 표시는 모든 카드에 유지됩니다.
+- **영상 탐색·관심 보관함** — 초성 검색에 출처·카테고리·순위 움직임·관심 영상 필터를 조합하실 수 있습니다. 순위·조회수·시간당 증가·업로드·저장 시각으로 정렬하고 카드/표 보기, 24개 단위 페이지 이동, 전체 결과 CSV 내보내기를 사용하실 수 있습니다. 차트 밖 영상도 포함해 최대 50편의 관심 영상을 직접 관리하실 수 있습니다.
+- **최대 4편 비교 분석** — 24시간·일주일·한 달 동안의 조회수·첫 관측 대비 증가량·순위를 비교하실 수 있습니다. 음악 차트 출처를 유지하고 결측 시간은 선을 끊으며, 실패한 영상만 다시 불러올 수 있습니다. 요약표·시계열 CSV·비교 링크 공유를 제공합니다.
+- **모바일·안정성 보강** — 하단 내비게이션, 접을 수 있는 상세 필터, 비교 목록, 테마 대비를 개선했습니다. 요청 제한 시간·취소와 화면 표시 상태에 따른 폴링을 적용하고, 갱신 실패 시 기존 데이터를 유지합니다. 수집 서버에 연결하지 못해도 저장한 상세를 여실 수 있습니다. 실행·브라우저 검증 방법은 [frontend/README.md](frontend/README.md)를 참고해 주세요.
+
+- **Trend Monitor 홈** — 홈 피드(`GET /api/home`, 화면이 표시 중이고 온라인일 때 60초 주기 갱신)입니다. 전체 1위 영상의 히어로 빌보드(차트인 시간·NEW 칩), 규칙 기반 인사이트 칩(LLM 미사용), 스크롤 스냅 카드 행 — 전체 Top-10, 시간당 조회수 급상승, 오늘 첫 진입, 순위 역주행, AI 주제/무드 행, 8개 고정 카테고리(음악/게임/엔터테인먼트/뉴스·정치/스포츠/영화·애니메이션/과학기술/코미디) 행 — 으로 구성됩니다. 직전 스냅샷 대비 순위 변동(델타 배지)과 신규 진입(NEW) 표시는 모든 카드에 유지됩니다.
 - **국가별 랭킹** — 미국·일본·영국·인도 Top-20 행을 제공합니다.
 - **YouTube Music 공식 차트** — 차트 5종 행을 제공하며, 모든 곡이 music.youtube.com으로 딥링크됩니다.
 - **채널 랭킹·스포트라이트** — 구독자 수와 총조회수를 결합한 지금 뜨는 채널 랭킹과, 피드 맨 하단의 채널 스포트라이트 행(AWS·Anthropic·OpenAI)을 제공합니다.
@@ -319,7 +337,7 @@ flowchart TD
 
 ## 사전 요구 사항
 
-- Node.js 22 이상 (프론트엔드 빌드, Docker 이미지 빌드 스테이지와 동일 버전)
+- Node.js 22.12 이상(22 계열), 24 계열 또는 26 이상 (프론트엔드 빌드, Docker 이미지 빌드 스테이지와 동일 버전)
 - Python 3.12 (백엔드 실행/테스트, Docker 런타임 스테이지와 동일 버전)
 - Docker — `cdk deploy`가 백엔드 컨테이너 이미지를 로컬에서 빌드합니다
 - AWS CLI v2, 대상 계정/리전(`ap-northeast-2`)에 자격 증명 설정 완료
@@ -329,7 +347,7 @@ flowchart TD
 
 ```bash
 # Clone the repository
-git clone https://github.com/whchoi98/youtube-trends.git
+git clone https://github.com/whchoi98/youtube-trend.git youtube-trends
 cd youtube-trends
 
 # Prepare secrets
@@ -358,13 +376,15 @@ cp .env.example .env
 
 ### 라이브 배포 기록
 
+2026-09-13 기존 스택에 영상 탐색·비교 워크스페이스를 재배포했습니다. ECS 전환과 스모크 검사, 실제 사이트의 데스크톱·모바일 탐색·비교·CSV 검증을 통과했습니다. 자세한 내용은 [배포 기록](docs/verification/2026-09-13-production-deployment.md)을 참고해 주세요.
+
 2026-08-04, `ap-northeast-2` 리전에 `./scripts/deploy.sh`로 `YoutubeTrendsStack`을 실제로 배포해 검증했습니다.
 
 - **배포**: 리소스 20개, 배포 소요 338초.
 - **SiteUrl**: https://d2y73ug3aaah05.cloudfront.net
 - **스모크**: `./scripts/smoke.sh`의 6개 검사(healthz, SPA 인덱스, trending, categories, bad scope 400, 404 대조군) 모두 PASS(6/6).
 - **첫 스냅샷**: 시간별 수집이 cron 경계와 정렬되어 14:00 UTC 정각에 수집됐습니다. 전체(all) 30건 + 분야별 10건씩 저장을 확인했습니다.
-- **LLM**: Bedrock `global.anthropic.claude-sonnet-4-6`(글로벌 inference ID, Bearer 인증)으로 첫 호출이 성공해 브리핑·추이 리포트를 생성했습니다. 같은 시간대에 재호출하면 `cached=true`로 응답해 시간당 1회 토큰 상한이 의도대로 동작함을 확인했습니다. `daily` 모드는 24시간 비교 데이터가 아직 쌓이지 않은 시점이라 409(정상 — 기준선 없음)를 반환했습니다.
+- **LLM**: Bedrock `global.anthropic.claude-sonnet-4-6`(글로벌 inference ID, Bearer 인증)으로 첫 호출이 성공해 브리핑·추이 리포트를 생성했습니다. 같은 시간대에 재호출하면 `cached=true`로 응답해 같은 시간 버킷의 완료 결과를 재사용함을 확인했습니다. `daily` 모드는 24시간 비교 데이터가 아직 쌓이지 않은 시점이라 409(정상 — 기준선 없음)를 반환했습니다.
 - **보안 실측**: ALB DNS 이름으로 직접 접근을 시도하면 연결 자체가 되지 않습니다(prefix list SG가 CloudFront origin-facing 대역 밖의 접근을 막습니다). 미등록 `/api/*` 경로는 404를 반환합니다(SPA 폴백이 아닙니다 — 아래 "API 문서" 절 참고).
 
 주의: `AlbDns`·`TableName` 등 계정에 종속된 스택 출력값은 계정이나 재배포 시점이 다르면 값이 달라집니다 — 위 기록은 이 1회 배포 기준입니다.
@@ -428,7 +448,7 @@ npm run dev
 #### `AWS_BEARER_TOKEN_BEDROCK` (선택)
 
 - 이 앱은 Bedrock을 **SigV4/IAM이 아니라 Bearer 토큰**으로 호출합니다(`backend/app/llm/bedrock.py`). ECS 태스크 역할에는 Bedrock 관련 IAM 정책을 전혀 부여하지 않습니다.
-- **조직 SCP가 서울 리전(`ap-northeast-2`)의 `InvokeModel`을 거부하는 계정**에서는, 그 SCP가 걸린 조직/계정 안에서 발급한 키로는 우회할 수 없습니다. Bearer 인증은 IAM 정책 평가 경로를 타지 않으므로 SCP도 이를 막지 못하지만, 그렇다고 SCP가 걸린 계정 자체에서 Bedrock API 키 발급이 허용되는 것은 아닙니다 — 실제로는 **SCP 제약이 없는 별도 계정/조직에서 발급한 키**를 가져와 써야 합니다.
+- 설정된 모델과 엔드포인트를 사용할 수 있는 Bedrock 키를 제공해 주세요. 앱은 전달받은 토큰으로 요청하며, 계정 권한을 생성하거나 발급 조직을 검증하지 않습니다. 접근 오류가 발생하면 실제 계정 설정과 상류 응답 상태를 확인해 주세요.
 - 키를 비워 두면 배포는 정상적으로 진행되고, LLM 관련 엔드포인트(`POST /api/brief`, `POST /api/trends/report`)가 503(`enabled: false`)으로 비활성화되며 AI 태깅도 건너뜁니다(홈 피드는 정상 동작하고 태그 기반 행만 생략됩니다). 나머지 기능(홈 피드, Top-10 행, 카테고리, 차트, 퀴즈)은 영향받지 않습니다.
 
 #### 키 회전 절차 (공통)
@@ -469,13 +489,21 @@ youtube-trends/
 
 ## 테스트
 
-```bash
-# Backend: 143 tests
-cd backend && .venv/bin/pytest tests/ -q
+저장소 루트에서 다음 명령을 실행해 주세요.
 
-# Frontend gate: type check + build
-cd frontend && npx tsc --noEmit && npm run test && npm run build
+```bash
+# 백엔드
+(cd backend && .venv/bin/pytest tests/ -q)
+
+# 프론트엔드 타입 검사·단위 테스트·린트·프로덕션 빌드
+(cd frontend && npm run typecheck && npm run test && npm run lint && npm run build)
+
+# 브라우저 회귀 검증(Chromium은 최초 한 번 설치)
+(cd frontend && npx playwright install chromium)
+(cd frontend && npm run test:e2e)
 ```
+
+브라우저 테스트는 프로덕션 번들에 결정적 테스트 API를 연결하므로 AWS·YouTube 키가 필요하지 않습니다. 기본 포트가 사용 중이면 `E2E_PORT`를 지정해 주세요. 실제 수행 결과와 검증 범위는 [개발 검증](docs/verification/2026-09-13-workspace-upgrade.md)과 [라이브 배포 검증](docs/verification/2026-09-13-production-deployment.md)에 기록했습니다.
 
 ## API 문서
 
@@ -483,7 +511,7 @@ cd frontend && npx tsc --noEmit && npm run test && npm run build
 
 | # | 메서드 · 경로 | 설명 | 성공 | 주요 오류 |
 |---|---|---|---|---|
-| 1 | `GET /api/trending?scope=` | Top-30 목록. `scope`는 `all` 또는 카테고리 ID(기본 `all`) | 200 (스냅샷 없으면 `[]`) | 400 유효하지 않은 `scope` |
+| 1 | `GET /api/trending?scope=` | 전체 Top30 또는 카테고리 최대 Top20. `scope`는 `all` 또는 카테고리 ID(기본 `all`) | 200 (스냅샷 없으면 `[]`) | 400 유효하지 않은 `scope` |
 | 2 | `GET /api/categories` | 고정 8개 카테고리 목록 | 200 | — |
 | 3 | `GET /api/videos/{video_id}/history?hours=` | 영상별 조회수·순위 히스토리. `hours` 1~720(기본 168) | 200 | 400 범위 밖 `hours`(FastAPI 검증) |
 | 4 | `GET /api/charts/{chart_id}/videos/{video_id}/history?hours=` | YouTube Music 차트 곡별 시계열. `hours` 2~720(기본 168) | 200 `{chartId, videoId, points}` | 400 유효하지 않은 `chart_id` / 범위 밖 `hours` |
@@ -532,5 +560,5 @@ cd frontend && npx tsc --noEmit && npm run test && npm run build
 ## 연락처
 
 - Maintainer: [whchoi98](https://github.com/whchoi98)
-- Issues: https://github.com/whchoi98/youtube-trends/issues
+- Issues: https://github.com/whchoi98/youtube-trend/issues
 - Email: whchoi98@gmail.com
