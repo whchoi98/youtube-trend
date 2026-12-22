@@ -5,7 +5,7 @@ from aws_cdk import (
     CfnOutput, Duration, RemovalPolicy, Stack,
     aws_cloudfront as cf, aws_cloudfront_origins as origins,
     aws_dynamodb as ddb, aws_ec2 as ec2, aws_ecs as ecs,
-    aws_elasticloadbalancingv2 as elbv2, aws_logs as logs,
+    aws_elasticloadbalancingv2 as elbv2, aws_iam as iam, aws_logs as logs,
     aws_secretsmanager as sm,
 )
 from constructs import Construct
@@ -57,6 +57,11 @@ class YoutubeTrendsStack(Stack):
                 interval=Duration.seconds(30)))
         container.add_port_mappings(ecs.PortMapping(container_port=8000))
         table.grant_read_write_data(task.task_role)
+        # GuardDuty 런타임 모니터링은 에이전트 컨테이너를 추가하고 그 이미지를 실행 역할로 내려받는다.
+        # 저장소는 AWS 소유 계정에 있고 계정은 리전마다 다르다(이 값은 ap-northeast-2용).
+        task.add_to_execution_role_policy(iam.PolicyStatement(
+            actions=["ecr:BatchCheckLayerAvailability", "ecr:GetDownloadUrlForLayer", "ecr:BatchGetImage"],
+            resources=["arn:aws:ecr:ap-northeast-2:914738172881:repository/aws-guardduty-agent-fargate"]))
         # 의도: Bedrock IAM 정책은 부여하지 않는다(Bearer 인증 — Global Constraints).
 
         service = ecs.FargateService(
