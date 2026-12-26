@@ -100,17 +100,24 @@ class TrendStore:
         return None
 
     def snapshots_range(self, scope, since, until):
-        res = self.table.query(
-            KeyConditionExpression=Key("pk").eq(keys.snap_pk(scope))
-            & Key("sk").between(keys.ts_sk(keys.hour_bucket(since)),
-                                keys.ts_sk(keys.hour_bucket(until))),
-        )
-        return [self._to_snapshot(i) for i in res["Items"]]
+        """범위 안의 전 버킷(시간 오름차순). Query는 1MB마다 끊기므로 끝까지 이어
+        읽는다 — 첫 페이지만 쓰면 최신 구간이 오류 없이 빠진다."""
+        query = {"KeyConditionExpression":
+                 Key("pk").eq(keys.snap_pk(scope))
+                 & Key("sk").between(keys.ts_sk(keys.hour_bucket(since)),
+                                     keys.ts_sk(keys.hour_bucket(until)))}
+        items = []
+        while True:
+            res = self.table.query(**query)
+            items.extend(res["Items"])
+            if "LastEvaluatedKey" not in res:
+                return [self._to_snapshot(i) for i in items]
+            query["ExclusiveStartKey"] = res["LastEvaluatedKey"]
 
     def snapshots_sampled(self, scope, since, until, step_hours):
         """step_hours 간격 버킷을 GetItem으로 샘플 조회 (시간 오름차순).
 
-        스냅샷은 버킷당 ~11KB라 96h를 넘는 범위는 Query 1MB 한도에 걸린다.
+        스냅샷은 버킷당 ~19KB라 한 달 범위면 14MB 가까이 된다.
         범위 전체를 페이지네이션으로 다 읽는 대신, 앵커부터 과거 방향 step
         간격의 버킷만 점조회한다 — 읽기량이 hours와 무관하게 상수(≤96버킷
         + 앵커 탐색 ≤step-1회)로 유지된다. 수집 공백으로 비는 버킷은

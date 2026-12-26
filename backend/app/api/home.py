@@ -56,7 +56,7 @@ def _derived_items(store, scope, now):
     baseline = store.baseline_snapshot(scope, now, keys.RECENT_OFFSETS,
                                        min_age_hours=keys.MIN_AGE_HOURS,
                                        exclude_bucket=snap["bucket"])
-    return snap, with_derived(snap["items"], baseline, now)
+    return snap, with_derived(snap["items"], baseline, snap["capturedAt"])
 
 
 def _attach_rank_history(store, rows, now):

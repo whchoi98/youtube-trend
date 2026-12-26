@@ -85,7 +85,7 @@ Chart inventory:
 
 Display timestamps use `format.ts` KST conversions independently of the browser's timezone; time-series CSV labels its timestamps as UTC.
 
-`BriefPanel.tsx` keeps `오늘의 브리핑`, `어제와 비교` and `추이 리포트`. The UI's report mode maps to the stream API's `mode=trend`. It processes `step`, `delta`, `done` and `error` events, batches markdown updates per animation frame, retains partial output with a failure notice, and shows a locked state for a 503 response. Generation guards and aborts protect replacement/unmount. Only generated body text uses `react-markdown` with `remark-gfm`; status/errors remain plain text and `rehype-raw` is prohibited.
+`BriefPanel.tsx` keeps `오늘의 브리핑`, `어제와 비교` and `추이 리포트`. The UI's report mode maps to the stream API's `mode=trend`. It processes `step`, `delta`, `done` and `error` events, batches markdown updates per animation frame, retains partial output with a failure notice (also when the stream closes without `done` or `error`), and shows a locked state for a 503 response. Generation guards and aborts protect replacement/unmount. Only generated body text uses `react-markdown` with `remark-gfm`; status/errors remain plain text and `rehype-raw` is prohibited.
 
 ### 5. Feedback, keyboard and focus
 
@@ -199,7 +199,7 @@ Playwright builds the production bundle and tests it through a fresh loopback pr
 
 화면 시각은 브라우저 시간대와 관계없이 `format.ts`의 KST 변환을 쓰며 시계열 CSV는 UTC 시각임을 명시한다.
 
-`BriefPanel.tsx`는 `오늘의 브리핑`, `어제와 비교`, `추이 리포트`를 유지한다. UI report 모드는 스트림 API의 `mode=trend`에 대응한다. `step`, `delta`, `done`, `error` 이벤트를 처리하고 프레임마다 마크다운 갱신을 모은다. 실패 시 부분 결과와 안내를 유지하며 503 응답은 잠금 상태로 표시한다. 교체·언마운트는 세대 가드와 취소로 보호한다. 생성 본문만 `react-markdown`/`remark-gfm`으로 읽고 상태·오류는 평문이다. `rehype-raw`는 허용하지 않는다.
+`BriefPanel.tsx`는 `오늘의 브리핑`, `어제와 비교`, `추이 리포트`를 유지한다. UI report 모드는 스트림 API의 `mode=trend`에 대응한다. `step`, `delta`, `done`, `error` 이벤트를 처리하고 프레임마다 마크다운 갱신을 모은다. 실패하거나 `done`·`error` 없이 연결이 닫히면 부분 결과와 안내를 유지하며 503 응답은 잠금 상태로 표시한다. 교체·언마운트는 세대 가드와 취소로 보호한다. 생성 본문만 `react-markdown`/`remark-gfm`으로 읽고 상태·오류는 평문이다. `rehype-raw`는 허용하지 않는다.
 
 ### 5. 피드백·키보드·포커스
 

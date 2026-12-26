@@ -123,6 +123,7 @@ export function BriefPanel() {
       }
       const decoder = new TextDecoder()
       let buffer = ''
+      let finished = false // done/error 수신 여부 — 없이 닫히면 잘린 응답이다
 
       const handle = (event: string, data: unknown) => {
         if (seq !== seqRef.current) return
@@ -137,11 +138,13 @@ export function BriefPanel() {
             })
           }
         } else if (event === 'done') {
+          finished = true
           flushPending()
           const d = data as DoneData
           setHeading(headingFor(mode, d.baseline))
           setMeta(d.cached ? '캐시된 응답 (같은 시간대 재사용)' : null)
         } else if (event === 'error') {
+          finished = true
           flushPending()
           setFailed(true)
           setStatus((data as { error?: string }).error ?? '분석 생성에 실패했습니다')
@@ -155,9 +158,15 @@ export function BriefPanel() {
         buffer += decoder.decode(value, { stream: true })
         buffer = parseSseChunk(buffer, handle)
       }
-      if (seq === seqRef.current) flushPending()
+      flushPending()
+      if (!finished) {
+        setFailed(true)
+        setStatus('연결이 끊겨 브리핑을 끝까지 받지 못했습니다. 다시 시도해 주세요.')
+      }
     } catch {
       if (seq !== seqRef.current) return
+      flushPending()
+      setFailed(true)
       setStatus('네트워크 오류')
     } finally {
       if (seq === seqRef.current) setBusy(null)

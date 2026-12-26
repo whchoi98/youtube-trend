@@ -34,6 +34,17 @@ def test_trending_includes_derived_fields(table):
     assert body[0]["viewsPerHour"] == 150
 
 
+def test_trending_views_per_hour_ignores_time_since_collection(table):
+    """수집 50분 뒤에 조회해도 두 스냅샷 사이의 2시간으로 나눈다 — 요청 시각으로
+    나누면 다음 수집 전까지 같은 데이터의 값이 계속 작아진다."""
+    client, store = make_client(table)
+    captured = datetime.now(timezone.utc) - timedelta(minutes=50)
+    store.put_snapshot("all", captured - timedelta(hours=2), [card("a", 5, views=50)])
+    store.put_snapshot("all", captured, [card("a", 2, views=350)])
+    body = client.get("/api/trending?scope=all").json()
+    assert body[0]["viewsPerHour"] == 150
+
+
 def test_trending_rejects_unknown_scope(table):
     client, _ = make_client(table)
     res = client.get("/api/trending?scope=999")
