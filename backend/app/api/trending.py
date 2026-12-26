@@ -24,7 +24,7 @@ def trending(scope: str = "all", store=Depends(get_store)):
     baseline = store.baseline_snapshot(scope, now, keys.RECENT_OFFSETS,
                                        min_age_hours=keys.MIN_AGE_HOURS,
                                        exclude_bucket=snap["bucket"])
-    return with_derived(snap["items"], baseline, now)
+    return with_derived(snap["items"], baseline, snap["capturedAt"])
 
 
 @router.get("/categories")
