@@ -8,7 +8,7 @@ from app.api.deps import get_store
 
 router = APIRouter(prefix="/api")
 
-# 96h까지는 전 버킷 Query(스냅샷 ~11KB×버킷, 1MB 한도 내 안전 마진).
+# 96h까지는 전 버킷 Query(스냅샷 ~19KB×버킷 — 1MB를 넘으면 store가 이어 읽는다).
 # 그 초과(~720h)는 step 간격 GetItem 다운샘플 — 포인트 수를 96 이하로 유지해
 # 읽기량이 기간과 무관하게 상수다. entered/exited는 인접 샘플 버킷 간 차이가
 # 된다(1시간 간격이 아니라 step 간격 변화량).

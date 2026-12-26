@@ -64,6 +64,19 @@ def test_snapshots_sampled_backsearches_missing_anchor(table):
     assert [snap["items"][0]["views"] for snap in got] == [7, 4, 1]
 
 
+def test_snapshots_range_reads_past_the_query_page_limit(table):
+    s = TrendStore(table)
+    # 운영 스냅샷과 비슷한 크기(카드 30장, 약 20KB) — 96시간이면 DynamoDB Query
+    # 1MB 한도를 넘는다. 첫 페이지만 읽으면 최신 구간이 오류 없이 사라진다.
+    cards = [dict(CARD, rank=i, videoId=f"v{i}", description="가" * 150)
+             for i in range(1, 31)]
+    for h in range(97):
+        s.put_snapshot("all", NOW - timedelta(hours=h), cards)
+    got = s.snapshots_range("all", NOW - timedelta(hours=96), NOW)
+    assert got[-1]["bucket"] == "2026-08-04T09"
+    assert len(got) == 97
+
+
 def test_video_history_orders_ascending(table):
     s = TrendStore(table)
     for h, views in [(3, 10), (2, 20), (1, 30)]:
