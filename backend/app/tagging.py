@@ -12,9 +12,9 @@ from app.llm.bedrock import LlmDisabled, LlmUpstreamError
 
 log = logging.getLogger(__name__)
 
-# 30개 영상 × 엔트리당 ~90토큰(태그 3종 + 한 줄 분석)에 여유를 둔 상한.
+# 30개 영상 × 엔트리당 ~90토큰(태그 3종 + 한 줄 분석)에 추론 토큰 몫과 여유를 더한 상한.
 # 잘리면 JSON 파싱이 실패해 저장하지 않고 다음 사이클에 재시도한다.
-TAGS_MAX_TOKENS = 4000
+TAGS_MAX_TOKENS = 8000
 # comment(한 줄 AI 분석) 길이 상한 — LLM 자유 텍스트라 반드시 자른다
 COMMENT_MAX = 80
 

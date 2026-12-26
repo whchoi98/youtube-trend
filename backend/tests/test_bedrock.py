@@ -1,10 +1,16 @@
+import json
+
 import httpx
 import pytest
 from app.llm.bedrock import BedrockClient, LlmDisabled, LlmUpstreamError, ENDPOINT
 
 
 def ok_payload(text="분석", stop="end_turn"):
-    return {"output": {"message": {"content": [{"text": text}]}}, "stopReason": stop}
+    # Sonnet 5.6은 추론 블록을 text보다 먼저 보낸다
+    content = [{"reasoningContent": {"reasoningText": {"text": "", "signature": "s"}}}]
+    if text:
+        content.append({"text": text})
+    return {"output": {"message": {"content": content}}, "stopReason": stop}
 
 
 def make(handler, token="tok"):
@@ -20,9 +26,21 @@ def test_converse_sends_bearer_and_parses_text():
     def handler(req):
         assert str(req.url) == ENDPOINT
         assert req.headers["authorization"] == "Bearer tok"
+        body = json.loads(req.content)
+        assert body["inferenceConfig"] == {"maxTokens": 100}
+        assert body["additionalModelRequestFields"] == {"output_config": {"effort": "low"}}
         return httpx.Response(200, json=ok_payload())
     text, stop = make(handler).converse("시스템", "사용자", 100)
     assert text == "분석" and stop == "end_turn"
+
+
+@pytest.mark.parametrize("payload", [
+    ok_payload(text="", stop="max_tokens"), ok_payload(text="", stop="refusal"),
+    ok_payload(text="일부", stop="refusal"), ok_payload(text="일부", stop="content_filtered")])
+def test_refused_or_empty_answer_maps_to_502(payload):
+    with pytest.raises(LlmUpstreamError) as ei:
+        make(lambda r: httpx.Response(200, json=payload)).converse("s", "u", 100)
+    assert ei.value.status == 502
 
 
 def test_upstream_error_hides_body():
@@ -75,7 +93,9 @@ def stream_body(*frames: bytes) -> bytes:
 def test_converse_stream_yields_deltas_and_stop():
     content = stream_body(
         frame("messageStart", {"role": "assistant"}),
-        frame("contentBlockDelta", {"contentBlockIndex": 0, "delta": {"text": "안녕"}}),
+        frame("contentBlockDelta", {"contentBlockIndex": 0,
+                                    "delta": {"reasoningContent": {"signature": "s"}}}),
+        frame("contentBlockDelta", {"contentBlockIndex": 1, "delta": {"text": "안녕"}}),
         frame("contentBlockDelta", {"contentBlockIndex": 0, "delta": {"text": "하세요"}}),
         frame("messageStop", {"stopReason": "end_turn"}),
     )
@@ -106,6 +126,18 @@ def test_converse_stream_handles_split_frames():
 
     events = list(make(handler).converse_stream("s", "u", 100))
     assert events == [("delta", "가나다"), ("stop", "max_tokens")]
+
+
+def test_converse_stream_refusal_maps_to_502():
+    content = stream_body(
+        frame("contentBlockDelta", {"delta": {"text": "일부"}}),
+        frame("messageStop", {"stopReason": "refusal"}),
+    )
+    gen = make(lambda r: httpx.Response(200, content=content)).converse_stream("s", "u", 10)
+    assert next(gen) == ("delta", "일부")
+    with pytest.raises(LlmUpstreamError) as ei:
+        list(gen)
+    assert ei.value.status == 502
 
 
 def test_converse_stream_disabled_without_token():

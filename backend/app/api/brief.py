@@ -17,7 +17,8 @@ from app.store import keys
 
 router = APIRouter(prefix="/api")
 
-MAX_TOKENS = {"brief-now": 1200, "brief-daily": 600, "trend": 1500}
+# Sonnet 5.6의 추론 토큰을 포함한 상한
+MAX_TOKENS = {"brief-now": 2400, "brief-daily": 1200, "trend": 3000}
 ERR = {"upstream": "분석 생성에 실패했습니다", "disabled": "브리핑 기능이 설정되지 않았습니다",
        "no_baseline": "비교할 어제 데이터가 아직 없습니다", "no_snapshot": "표시할 목록이 아직 없습니다"}
 
