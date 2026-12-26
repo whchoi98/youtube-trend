@@ -351,7 +351,7 @@ event: step
 data: {"label": "DynamoDB 최신 스냅샷 조회", "ms": 42}
 
 event: step
-data: {"label": "Bedrock ConverseStream 호출 — global.anthropic.claude-sonnet-4-6", "ms": null}
+data: {"label": "Bedrock ConverseStream 호출 — global.anthropic.claude-sonnet-5-6", "ms": null}
 
 event: delta
 data: {"text": "## 지금 급상승 요약"}

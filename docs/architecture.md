@@ -13,7 +13,7 @@
 
 YouTube Trends is a single-container full-stack service. One ECS Fargate (ARM64) task runs FastAPI, serving the built React SPA and `/api` endpoints. The SPA has five views: home, explore, compare, series, and trends/reports. An in-process APScheduler collects hourly rankings into one DynamoDB table and then runs optional AI tagging. Exploration, local collections and comparison reuse the existing home and history APIs.
 
-CloudFront fronts an internet-facing ALB, restricted by a managed prefix list and `X-Origin-Verify`. `GET /api/home` composes the feed; `POST /api/quiz` provides deterministic recommendations without an LLM call. On-demand briefings and reports use Bedrock Converse REST (`global.anthropic.claude-sonnet-4-6`, Seoul endpoint, Bearer auth) and an hourly DynamoDB cache. `GET /api/brief/stream` relays ConverseStream output over SSE.
+CloudFront fronts an internet-facing ALB, restricted by a managed prefix list and `X-Origin-Verify`. `GET /api/home` composes the feed; `POST /api/quiz` provides deterministic recommendations without an LLM call. On-demand briefings and reports use Bedrock Converse REST (`global.anthropic.claude-sonnet-5-6`, Seoul endpoint, Bearer auth) and an hourly DynamoDB cache. `GET /api/brief/stream` relays ConverseStream output over SSE.
 
 The primary flows are: hourly collection (scheduler → YouTube Data API v3 → DynamoDB, conditional write, then the AI tagging step → Bedrock Converse → DynamoDB) and read (browser → CloudFront → ALB → FastAPI → DynamoDB — the home screen through the `/api/home` composition endpoint — plus Bedrock for LLM endpoints).
 
@@ -34,7 +34,7 @@ The primary flows are: hourly collection (scheduler → YouTube Data API v3 → 
 
 ### Processing Layer
 - **APScheduler collector (`backend/app/collector/`)** -- `BackgroundScheduler` cron at minute 0 (UTC) runs `collect_all`: overall Top 30 first (cycle aborts if it fails), then 8 category Top 20s with per-category fallback — an unsupported/failed category is derived from the overall list and marked `degraded` — followed by Top 20 country charts (US/JP/GB/IN, a failed country is skipped alone), five official YouTube Music charts (`app/charts.py` `MUSIC_CHARTS`, scope `chart-{suffix}` — playlist order is the chart rank, each chart fails in isolation; each chart snapshot write is followed by a per-song point batch (`CVID#`, `put_chart_points`) for long-range history), the channel spotlights (`app/spotlights.py` `SPOTLIGHTS` — aws/anthropic/openai, scope `spot-{suffix}`, uploads-playlist path ranked by views, per-channel isolation), and the trending-channel ranking (`chan-top` — `channels_stats` over the overall list's channel ids, ranked by summed trending views). Snapshots are written with `attribute_not_exists(pk)` so concurrent tasks cannot double-write. Each hourly cycle then runs the AI tagging step (`backend/app/tagging.py`, `ensure_tags`): one Bedrock Converse call per hour bucket assigns topic/age/vibe tags to the overall snapshot — idempotent (no-op when tags already exist), skipped entirely when no Bedrock token is set, and retried next cycle on failure (nothing is stored). The same tagging also runs once right after startup.
-- **Bedrock LLM (`backend/app/llm/`)** -- Direct Converse REST call to `global.anthropic.claude-sonnet-4-6` on the `ap-northeast-2` endpoint with `Authorization: Bearer` (no SigV4/boto3). A missing token raises `LlmDisabled` → `503`; upstream failures map to `502` with the upstream status attached.
+- **Bedrock LLM (`backend/app/llm/`)** -- Direct Converse REST call to `global.anthropic.claude-sonnet-5-6` on the `ap-northeast-2` endpoint with `Authorization: Bearer` (no SigV4/boto3). A missing token raises `LlmDisabled` → `503`; upstream failures map to `502` with the upstream status attached.
 
 ### Storage Layer
 - **DynamoDB (`TrendTable`)** -- Single table, `pk`/`sk` string keys, `PAY_PER_REQUEST`. Key families: `SNAP#ALL` / `SNAP#CAT#{id}` (scope snapshots), `SNAP#RGN#{code}` (country charts), `SNAP#CHART#{suffix}` (YouTube Music charts), `SNAP#SPOT#{name}` (channel spotlights), `SNAP#CHAN#{name}` (trending-channel ranking), `VID#{videoId}` (per-video time series), `CVID#{chart}#{videoId}` (per-song chart time-series points), `REPORT#{kind}#{scope}` (LLM cache), `TAGS#ALL` (hourly AI tags). Sort key `TS#YYYY-MM-DDTHH` (UTC hour bucket). TTL attribute `expireAt`: 30 days for snapshots and video/chart points, 2 days for reports and tags.
@@ -69,7 +69,7 @@ flowchart TB
 
   subgraph processing[Processing Layer]
     SCHED[APScheduler cron minute=0<br/>collect_all + AI tagging]
-    LLM[Bedrock Converse / ConverseStream<br/>claude-sonnet-4-6, Bearer auth]
+    LLM[Bedrock Converse / ConverseStream<br/>claude-sonnet-5-6, Bearer auth]
   end
 
   subgraph storage[Storage Layer]
@@ -160,7 +160,7 @@ flowchart LR
 
 YouTube Trends는 단일 컨테이너 풀스택 서비스다. ECS Fargate(ARM64) 태스크 하나에서 FastAPI가 빌드된 React SPA와 `/api`를 서빙한다. SPA는 홈·영상 탐색·비교 분석·시계열 추이·점유율/리포트의 다섯 화면이다. 프로세스 내 APScheduler가 시간별 랭킹을 단일 DynamoDB 테이블에 저장한 뒤 선택적 AI 태깅을 실행한다. 탐색·관심 보관함·비교는 기존 홈·이력 API를 재사용한다.
 
-CloudFront가 인터넷 페이싱 ALB 앞에 서며, 관리형 prefix list와 `X-Origin-Verify`로 접근을 제한한다. `GET /api/home`은 피드를 조합하고 `POST /api/quiz`는 LLM 호출 없이 결정적 추천을 제공한다. 요청 시 생성하는 브리핑·리포트는 Bedrock Converse REST(`global.anthropic.claude-sonnet-4-6`, 서울 엔드포인트, Bearer 인증)를 호출하고 DynamoDB에 시간별로 캐시한다. `GET /api/brief/stream`은 ConverseStream 출력을 SSE로 전달한다.
+CloudFront가 인터넷 페이싱 ALB 앞에 서며, 관리형 prefix list와 `X-Origin-Verify`로 접근을 제한한다. `GET /api/home`은 피드를 조합하고 `POST /api/quiz`는 LLM 호출 없이 결정적 추천을 제공한다. 요청 시 생성하는 브리핑·리포트는 Bedrock Converse REST(`global.anthropic.claude-sonnet-5-6`, 서울 엔드포인트, Bearer 인증)를 호출하고 DynamoDB에 시간별로 캐시한다. `GET /api/brief/stream`은 ConverseStream 출력을 SSE로 전달한다.
 
 주 흐름은 두 가지다. 시간별 수집(스케줄러 → YouTube Data API v3 → DynamoDB 조건부 쓰기, 이어서 AI 태깅 단계 → Bedrock Converse → DynamoDB)과 조회(브라우저 → CloudFront → ALB → FastAPI → DynamoDB — 홈 화면은 `/api/home` 조합 엔드포인트를 거친다 — LLM 엔드포인트는 추가로 Bedrock 호출)다.
 
@@ -181,7 +181,7 @@ CloudFront가 인터넷 페이싱 ALB 앞에 서며, 관리형 prefix list와 `X
 
 ### Processing 레이어
 - **APScheduler 수집기(`backend/app/collector/`)** -- `BackgroundScheduler`가 UTC 매시 정각에 `collect_all`을 실행한다. 전체 Top 30을 먼저 수집하고(실패 시 사이클 전체 중단), 8개 카테고리 Top 20은 카테고리 단위로 폴백한다 — 미지원/실패 카테고리는 전체 목록에서 파생하고 `degraded`로 표시한다. 이어서 국가별 Top 20(미/일/영/인 — 실패한 국가만 건너뜀), YouTube Music 공식 차트 5종(`app/charts.py` `MUSIC_CHARTS`, 스코프 `chart-{suffix}` — 재생목록 순서가 곧 차트 순위, 차트별 실패 격리. 차트 스냅샷 저장 직후 곡별 포인트(`CVID#`, `put_chart_points`)를 batch 적재해 장기 추이를 지원한다), 채널 스포트라이트(`app/spotlights.py` `SPOTLIGHTS` — aws/anthropic/openai, 스코프 `spot-{suffix}`, uploads 재생목록 경로의 조회수 랭킹, 채널별 격리), 급상승 채널 랭킹(`chan-top` — 전체 목록의 채널 id로 `channels_stats` 후 합산 급상승 조회수 정렬)을 수집한다. 스냅샷은 `attribute_not_exists(pk)` 조건부 쓰기라 동시 태스크가 이중 기록할 수 없다. 매시 수집 사이클 뒤에는 AI 태깅 단계(`backend/app/tagging.py`, `ensure_tags`)가 이어진다 — 시간 버킷당 Bedrock Converse 1콜로 전체 스냅샷에 주제/연령/무드 태그를 부여하며, 멱등이고(태그가 이미 있으면 no-op) Bedrock 토큰 미설정 시 전체를 건너뛰며 실패 시 저장 없이 다음 사이클에 재시도한다. 기동 직후에도 같은 태깅이 1회 실행된다.
-- **Bedrock LLM(`backend/app/llm/`)** -- `ap-northeast-2` 엔드포인트의 `global.anthropic.claude-sonnet-4-6`에 `Authorization: Bearer`로 Converse REST를 직접 호출한다(SigV4/boto3 미사용). 토큰 미설정은 `LlmDisabled` → `503`, 상류 실패는 상류 상태 코드를 담아 `502`로 매핑된다.
+- **Bedrock LLM(`backend/app/llm/`)** -- `ap-northeast-2` 엔드포인트의 `global.anthropic.claude-sonnet-5-6`에 `Authorization: Bearer`로 Converse REST를 직접 호출한다(SigV4/boto3 미사용). 토큰 미설정은 `LlmDisabled` → `503`, 상류 실패는 상류 상태 코드를 담아 `502`로 매핑된다.
 
 ### Storage 레이어
 - **시간별 LLM 캐시** -- 완료된 브리핑·리포트를 (kind, scope, 시간 버킷) 기준으로 DynamoDB에 캐시한다(TTL 2일). 캐시 적중은 결과를 재사용하지만 동시 캐시 미스를 직렬화하지 않으므로 전역 호출 횟수의 엄격한 상한은 아니다.
@@ -216,7 +216,7 @@ flowchart TB
 
   subgraph processing[Processing Layer]
     SCHED[APScheduler cron minute=0<br/>collect_all + AI tagging]
-    LLM[Bedrock Converse / ConverseStream<br/>claude-sonnet-4-6, Bearer auth]
+    LLM[Bedrock Converse / ConverseStream<br/>claude-sonnet-5-6, Bearer auth]
   end
 
   subgraph storage[Storage Layer]

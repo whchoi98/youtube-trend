@@ -15,7 +15,7 @@ YouTube Trends — YouTube KR 급상승 동영상을 수집·분석하는 서비
 - IaC: AWS CDK Python (`infra/` — 스택 `YoutubeTrendsStack`, VPC existing/new 2모드)
 - Container: Docker 멀티스테이지 (`backend/Dockerfile`, 빌드 컨텍스트 = 저장소 루트)
 - Data: DynamoDB 단일 테이블 (pk/sk, TTL 30일)
-- LLM: Bedrock `global.anthropic.claude-sonnet-4-6` (서울 엔드포인트, Bearer 인증 — SigV4/IAM 금지)
+- LLM: Bedrock `global.anthropic.claude-sonnet-5-6` (서울 엔드포인트, Bearer 인증 — SigV4/IAM 금지)
 - Runtime: ECS Fargate ARM64 + ALB (prefix SG `pl-22a6434b` + `X-Origin-Verify` 헤더) + CloudFront
 
 ## Project Structure

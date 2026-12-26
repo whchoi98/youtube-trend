@@ -12,7 +12,11 @@ import httpx
 
 log = logging.getLogger(__name__)
 
-MODEL_ID = "global.anthropic.claude-sonnet-4-6"
+MODEL_ID = "global.anthropic.claude-sonnet-5-6"
+# 추론 강도 — 짧은 요약과 태깅이라 low. 추론 토큰도 maxTokens에 포함된다.
+EFFORT = "low"
+# 모델이 답을 거절했을 때 Converse가 돌려줄 수 있는 stopReason
+REFUSED = ("refusal", "content_filtered")
 _BASE = "https://bedrock-runtime.ap-northeast-2.amazonaws.com/model"
 ENDPOINT = f"{_BASE}/{MODEL_ID}/converse"
 STREAM_ENDPOINT = f"{_BASE}/{MODEL_ID}/converse-stream"
@@ -98,6 +102,7 @@ class BedrockClient:
             "system": [{"text": system}],
             "messages": [{"role": "user", "content": [{"text": user}]}],
             "inferenceConfig": {"maxTokens": max_tokens},
+            "additionalModelRequestFields": {"output_config": {"effort": EFFORT}},
         }
         try:
             # 비스트리밍 호출은 생성이 끝날 때까지 응답이 없다 — 읽기 타임아웃을
@@ -116,11 +121,17 @@ class BedrockClient:
             raise LlmUpstreamError(res.status_code)
         try:
             data = res.json()
-            text = data["output"]["message"]["content"][0]["text"]
-        except (ValueError, KeyError, IndexError, TypeError):
+            # 추론(reasoningContent) 블록이 앞에 오므로 text 블록만 모은다
+            text = "".join(b["text"] for b in data["output"]["message"]["content"]
+                           if "text" in b)
+        except (ValueError, KeyError, TypeError):
             log.error("bedrock unexpected body (first 200 chars): %s", res.text[:200])
             raise LlmUpstreamError(502)
-        return text, data.get("stopReason", "")
+        stop = data.get("stopReason", "")
+        if not text or stop in REFUSED:  # 거절·빈 응답은 캐시되지 않게 오류로 올린다
+            log.error("bedrock returned no usable text stop=%s", stop)
+            raise LlmUpstreamError(502)
+        return text, stop
 
     def converse_stream(self, system: str, user: str, max_tokens: int):
         """토큰 단위 스트리밍 제너레이터.
@@ -135,6 +146,7 @@ class BedrockClient:
             "system": [{"text": system}],
             "messages": [{"role": "user", "content": [{"text": user}]}],
             "inferenceConfig": {"maxTokens": max_tokens},
+            "additionalModelRequestFields": {"output_config": {"effort": EFFORT}},
         }
         try:
             with self.client.stream("POST", STREAM_ENDPOINT, json=body, headers={
@@ -168,6 +180,9 @@ class BedrockClient:
                     # messageStop 없이 끝난 스트림 = 절단 — 정상 완료로 위장해
                     # 잘린 텍스트가 시간 버킷 캐시를 오염시키는 것을 막는다
                     log.error("bedrock stream ended without messageStop")
+                    raise LlmUpstreamError(502)
+                if stop in REFUSED:  # 거절된 부분 응답이 정상 결과로 캐시되면 안 된다
+                    log.error("bedrock stream refused")
                     raise LlmUpstreamError(502)
                 yield ("stop", stop)
         except httpx.HTTPError as e:

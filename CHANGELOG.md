@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Extract home request lifecycle into a visibility-aware hook with cancellation, request coalescing, deadlines and retained-data refresh errors.
 - Add a Node.js 22 runtime selection, explicit typecheck command and actual frontend usage documentation.
+- Move briefings, reports and tagging to Claude Sonnet 5.6 (`global.anthropic.claude-sonnet-5-6`) at low thinking effort, double the token budgets because thinking tokens count toward them, and treat a refused or empty answer as an upstream error instead of caching it.
 
 ### Fixed
 - Keep archived music selections from borrowing ranks from another chart, and keep saved metadata/details usable when collection requests fail.
@@ -136,6 +137,7 @@ First stable release. Everything below shipped after 0.1.0 (2026-08-04) and is l
 ### 변경
 - 홈 요청 수명과 폴링을 전용 훅으로 분리했습니다. 요청 병합·취소·제한 시간을 적용하고 갱신 실패 시 기존 데이터를 유지합니다.
 - Node.js 22 선택 파일, 명시적 타입 검사 명령과 실제 프론트엔드 사용 안내를 추가했습니다.
+- 브리핑, 리포트, 태깅 모델을 Claude Sonnet 5.6(`global.anthropic.claude-sonnet-5-6`, 추론 강도 low)으로 바꿨습니다. 추론 토큰이 상한에 포함되므로 토큰 예산을 두 배로 올렸고, 거절되거나 빈 응답은 캐시하지 않고 상류 오류로 처리합니다.
 
 ### 수정
 - 차트 밖 음악 영상에 다른 차트의 순위가 섞이지 않도록 수정했으며 수집 서버 연결 실패 시에도 저장한 상세를 열 수 있도록 보강했습니다.
