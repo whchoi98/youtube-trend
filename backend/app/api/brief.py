@@ -1,5 +1,6 @@
 import itertools
 import json
+import logging
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -16,6 +17,7 @@ from app.llm.bedrock import MODEL_ID, LlmDisabled, LlmUpstreamError
 from app.store import keys
 
 router = APIRouter(prefix="/api")
+log = logging.getLogger(__name__)
 
 # Sonnet 5.6의 추론 토큰을 포함한 상한
 MAX_TOKENS = {"brief-now": 2400, "brief-daily": 1200, "trend": 3000}
@@ -41,6 +43,16 @@ class ReportReq(BaseModel):
     scope: str = "all"
 
 
+def _save_report(store, kind, scope, bucket, text, now) -> bool:
+    """캐시는 부가 기능이다 — 쓰기에 실패해도 이미 생성한 글은 그대로 돌려준다."""
+    try:
+        store.put_report(kind, scope, bucket, text, MODEL_ID, now)
+        return True
+    except Exception:  # noqa: BLE001 — 저장소 예외 종류를 가리지 않고 격리한다
+        log.exception("report cache write failed kind=%s scope=%s", kind, scope)
+        return False
+
+
 def _cached_or_generate(store, llm, kind, scope, now, build):
     """캐시 우선 생성. build() -> (system, user) 또는 오류 응답(JSONResponse)."""
     bucket = keys.hour_bucket(now)
@@ -59,7 +71,7 @@ def _cached_or_generate(store, llm, kind, scope, now, build):
         return JSONResponse({"error": ERR["upstream"], "code": e.status}, status_code=502)
     if stop == "max_tokens":
         text += prompts.TRUNCATION_NOTICE
-    store.put_report(kind, scope, bucket, text, MODEL_ID, now)
+    _save_report(store, kind, scope, bucket, text, now)
     return {"text": text, "cached": False}
 
 
@@ -219,9 +231,8 @@ def brief_stream(scope: str = "all", mode: str = "now",
             text += prompts.TRUNCATION_NOTICE
             yield _sse("delta", {"text": prompts.TRUNCATION_NOTICE})
         # stop 미수신(절단) 텍스트는 캐시하지 않는다 — 시간 버킷 전체 오염 방지
-        if text and stop:
-            await run_in_threadpool(
-                store.put_report, kind, scope, bucket, text, MODEL_ID, now)
+        if text and stop and await run_in_threadpool(
+                _save_report, store, kind, scope, bucket, text, now):
             yield _sse("step", {"label": "응답 캐시 저장 (TTL 2일)", "ms": None})
         yield _sse("done", done_data)
 

@@ -2,6 +2,7 @@
 import json
 from datetime import datetime, timezone
 
+from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
 
 from app.config import Settings
@@ -189,3 +190,23 @@ def test_stream_trend_cache_hit_skips_range_query(table):
     assert CountingStore.range_calls == 1  # 히트 — 범위 조회 생략
     assert any("캐시 히트" in d["label"] for e, d in sse_events(res2.text) if e == "step")
     assert llm.calls == 1
+
+
+class BrokenCacheStore(TrendStore):
+    """리포트 캐시 쓰기만 실패하는 저장소 — DynamoDB 스로틀·일시 장애 상황."""
+
+    def put_report(self, *a, **kw):
+        raise ClientError({"Error": {"Code": "ThrottlingException"}}, "PutItem")
+
+
+def test_stream_completes_when_report_cache_write_fails(table):
+    """캐시는 부가 기능이다 — 저장에 실패해도 다 보낸 브리핑은 done으로 끝난다.
+    done이 빠지면 화면이 완성된 글을 중단된 부분 결과로 표시한다."""
+    settings = Settings(table_name="t", yt_api_key="x", collect_enabled=False)
+    store = BrokenCacheStore(table)
+    client = TestClient(create_app(settings, store=store, yt=object(), llm=FakeStreamLlm()))
+    store.put_snapshot("all", NOW, [card()])
+    events = sse_events(client.get("/api/brief/stream?scope=all&mode=now").text)
+    assert events[-1][0] == "done"
+    assert all("캐시 저장" not in (d or {}).get("label", "")
+               for e, d in events if e == "step")
