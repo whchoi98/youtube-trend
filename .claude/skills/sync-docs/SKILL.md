@@ -16,7 +16,7 @@ description: 코드 현재 상태에 맞춰 프로젝트 문서를 동기화한�
 | backend API 라우트·응답 스키마·오류 계약 (`/api/trending`, `/api/categories`, `/api/videos/{id}/history`, `/api/trends/categories`, `/api/brief`, `/api/trends/report`, `/healthz`) | `docs/api-reference.md` + `README.md` (영/한 두 절 모두) |
 | infra 스택 변경 (YoutubeTrendsStack, VPC existing/new 모드, ECS/ALB/CloudFront, DynamoDB, prefix SG·X-Origin-Verify) | `docs/architecture.md` + `docs/reference/iac.md` |
 | backend 수집·캐시·Bedrock 연동 로직 (DynamoDB pk/sk·TTL, LLM 브리핑/리포트) | `docs/reference/backend.md`(있으면) + `docs/architecture.md`의 데이터 흐름 절 |
-| frontend 화면·차트 구성 (Top30/Top10, 시계열 차트, 마크다운 렌더) | `docs/reference/frontend.md`(있으면) + `README.md` 기능 절 |
+| frontend 화면·차트 구성 (Top30/Top20, 시계열 차트, 마크다운 렌더) | `docs/reference/frontend.md`(있으면) + `README.md` 기능 절 |
 | `scripts/deploy.sh`·`scripts/smoke.sh`·`.env` 키 구성 (YT_API_KEY, AWS_BEARER_TOKEN_BEDROCK, ORIGIN_VERIFY_TOKEN, VPC_MODE 등 키 이름만 — 값 금지) | `README.md` 배포 절 + `docs/runbooks/` 배포 런북(있으면) |
 | 빌드·테스트 명령 변화 (pytest, tsc+build, npx aws-cdk@2 synth) | 루트 `CLAUDE.md` 핵심 명령 절 |
 

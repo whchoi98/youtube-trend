@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Patch the vulnerable transitive nanoid dependency.
 - Preserve KR overall rankings for topic/vibe rows and sort a ranking scope numerically across source rows.
 - Keep archived music in matching source filters and retain bookmark category IDs, with legacy-name recovery.
+- Divide `viewsPerHour` by the time between the two snapshots instead of the time since the request, so the value no longer shrinks until the next collection.
+- Read category trends past the DynamoDB 1MB query limit; 72- and 96-hour requests were silently missing the most recent hours.
+- Mark a briefing as partial when its stream closes before completion.
 
 ### Documentation and deployment
 - Synchronize README, architecture, onboarding, API/security references and internal verification commands with the deployed workspace; correct repository links and document browser-test boundaries.
@@ -145,6 +148,9 @@ First stable release. Everything below shipped after 0.1.0 (2026-08-04) and is l
 - 취약한 간접 의존성 nanoid를 패치했습니다.
 - 주제·무드 행의 한국 전체 순위를 보존하고, 같은 출처의 순위가 여러 행에 나뉘어 있어도 숫자 순으로 정렬하도록 수정했습니다.
 - 보관된 음악을 일치하는 출처 필터에 유지하고, 북마크 카테고리 ID와 구형 이름 기반 복원을 보강했습니다.
+- 시간당 조회수(`viewsPerHour`)를 요청 시각이 아니라 두 스냅샷의 수집 시각 차이로 나눕니다. 다음 수집 전까지 값이 계속 작아지던 이슈를 해결했습니다.
+- 카테고리 추이를 DynamoDB Query 1MB 한도 이후까지 이어 읽습니다. 72시간과 96시간 조회에서 최신 구간이 오류 없이 빠지던 이슈를 해결했습니다.
+- 브리핑 스트림이 완료 전에 닫히면 부분 결과로 표시합니다.
 
 ### 문서와 배포
 - README, 아키텍처, 온보딩, API·보안 레퍼런스와 내부 검증 명령을 배포된 워크스페이스에 맞췄습니다. 저장소 링크와 브라우저 검증 범위도 정리했습니다.

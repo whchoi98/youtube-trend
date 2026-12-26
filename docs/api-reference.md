@@ -50,7 +50,7 @@ YouTube Trends 백엔드 API 명세다. 소스 기준: `backend/app/api/`(라우
 | `baseline` | string \| null | 파생 | 비교 기준 스냅샷의 `capturedAt` (ISO 8601) |
 | `prevRank` | int \| null | 파생 | 기준 스냅샷에서의 순위 |
 | `delta` | int \| null | 파생 | `prevRank - rank` (양수 = 상승) |
-| `viewsPerHour` | int \| null | 파생 | 실제 경과 시간으로 나눈 시간당 조회수 증가 |
+| `viewsPerHour` | int \| null | 파생 | 기준 스냅샷과 최신 스냅샷의 수집 시각 차이로 나눈 시간당 조회수 증가 (요청 시각과 무관) |
 
 ### null vs 0 계약
 
@@ -274,7 +274,7 @@ curl "https://d2y73ug3aaah05.cloudfront.net/api/charts/songs/videos/abc123XYZ/hi
 
 | 파라미터 | 위치 | 타입 | 필수 | 설명 |
 |----------|------|------|------|------|
-| `hours` | query | int | 아니오 | 조회 구간(시간). 기본 `48`, 범위 `2`~`720`. `96` 이하는 전 버킷 Query(DynamoDB 1MB 한도 내 안전 마진), 초과는 `step = ceil(hours/96)` 시간 간격 GetItem 다운샘플 — 포인트 수를 96 이하로 유지해 읽기량이 기간과 무관하게 상수다 |
+| `hours` | query | int | 아니오 | 조회 구간(시간). 기본 `48`, 범위 `2`~`720`. `96` 이하는 전 버킷 Query(DynamoDB 1MB 한도를 넘으면 이어 읽음), 초과는 `step = ceil(hours/96)` 시간 간격 GetItem 다운샘플 — 포인트 수를 96 이하로 유지해 읽기량이 기간과 무관하게 상수다 |
 
 **응답** `200 OK` — `stepHours`는 샘플 간격(96h 이하는 `1`), `shares`는 `{categoryId: Top30 내 개수}`, `entered`/`exited`는 인접 (샘플) 버킷 간 진입/이탈 영상 수다. 다운샘플 시에는 1시간이 아니라 `stepHours` 간격의 변화량이 된다. 첫 버킷은 비교 기준이 없어 둘 다 `null`이다 — 실측 `0`(변화 없음)과 혼용하지 않는다(null vs 0 계약).
 

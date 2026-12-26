@@ -199,7 +199,7 @@ See [docs/runbooks/secret-rotation.md](docs/runbooks/secret-rotation.md) for the
 youtube-trends/
   backend/           # FastAPI app (collector, store, derive, tagging, llm, api)
     app/             # Application source
-    tests/           # pytest suite (143 tests)
+    tests/           # pytest suite (151 tests)
     Dockerfile       # Multi-stage image (build context = repo root)
   frontend/          # React 19 + Vite + TypeScript SPA (recharts, react-markdown, remark-gfm)
     src/             # Trend Monitor SPA (App.tsx, components, API client)
@@ -476,7 +476,7 @@ npm run dev
 youtube-trends/
   backend/           # FastAPI 앱 (collector, store, derive, tagging, llm, api)
     app/             # 애플리케이션 소스
-    tests/           # pytest 스위트 (143개 테스트)
+    tests/           # pytest 스위트 (151개 테스트)
     Dockerfile       # 멀티스테이지 이미지 (빌드 컨텍스트 = 저장소 루트)
   frontend/          # React 19 + Vite + TypeScript SPA (recharts, react-markdown, remark-gfm)
     src/             # Trend Monitor SPA (App.tsx, 컴포넌트, API 클라이언트)

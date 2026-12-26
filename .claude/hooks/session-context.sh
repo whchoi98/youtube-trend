@@ -5,13 +5,13 @@
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || true
 
 echo "=== YouTube Trends 프로젝트 컨텍스트 ==="
-echo "제품: YouTube KR 급상승 전체 Top30 + 분야별 Top10(8개 카테고리) + 추이 분석 + LLM 브리핑/추이 리포트"
+echo "제품: YouTube KR 급상승 전체 Top30 + 분야별 Top20(8개 카테고리) + 추이 분석 + LLM 브리핑/추이 리포트"
 echo "스택: Python 3.12 FastAPI(backend) / React 19+Vite+TS(frontend) / CDK Python(infra) / ECS Fargate ARM64 + ALB + CloudFront / DynamoDB 단일 테이블 / Bedrock(Bearer 인증)"
 echo "라이브: https://d2y73ug3aaah05.cloudfront.net (계정 종속 — 재배포 시 변동)"
 echo ""
 echo "핵심 명령:"
-echo "  백엔드 테스트: cd backend && .venv/bin/pytest tests/ -q   (143개)"
-echo "  프론트 게이트: cd frontend && npx tsc --noEmit && npm run test && npm run build   (vitest 54개)"
+echo "  백엔드 테스트: cd backend && .venv/bin/pytest tests/ -q   (151개)"
+echo "  프론트 게이트: cd frontend && npx tsc --noEmit && npm run test && npm run build   (vitest 150개)"
 echo "  CDK synth:     cd infra && npx aws-cdk@2 synth   (시스템 cdk 버전 비호환 — 반드시 npx aws-cdk@2)"
 echo "  배포:          ./scripts/deploy.sh"
 echo "  스모크:        ./scripts/smoke.sh <SiteUrl>"
