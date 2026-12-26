@@ -75,7 +75,7 @@ CloudFormation rolls back automatically when `cdk deploy` fails mid-deployment �
 - **CloudFront propagation** takes a few minutes; if `ORIGIN_VERIFY_TOKEN` is not pinned in `.env`, the site can return 403 during that window.
 - **Never echo secrets** — do not add debugging that prints `.env` values or the secret JSON.
 - `SiteUrl` is account-bound and changes on redeploy to a fresh account.
-- Last verified: 2026-09-13 — [deployment and live verification record](../verification/2026-09-13-production-deployment.md).
+- Last verified: 2026-12-26 — [deployment and live verification record](../verification/2026-12-26-production-deployment.md).
 
 ---
 
@@ -149,4 +149,4 @@ SITE=$(aws cloudformation describe-stacks --region ap-northeast-2 \
 - **CloudFront 전파**는 수 분 걸린다. `.env`에 `ORIGIN_VERIFY_TOKEN`을 고정하지 않으면 그 사이 403이 발생할 수 있다.
 - **시크릿 값 출력 금지** — `.env` 값이나 시크릿 JSON을 출력하는 디버깅을 추가하지 않는다.
 - `SiteUrl`은 계정 종속이며 새 계정에 재배포하면 변경된다.
-- 최종 검증일: 2026-09-13 — [배포·라이브 검증 기록](../verification/2026-09-13-production-deployment.md).
+- 최종 검증일: 2026-12-26 — [배포·라이브 검증 기록](../verification/2026-12-26-production-deployment.md).

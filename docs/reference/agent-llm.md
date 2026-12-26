@@ -17,7 +17,7 @@ LLM layer: direct REST calls to the Bedrock Converse API (`global.anthropic.clau
 | Brief/report endpoints | `backend/app/api/brief.py` | `POST /api/brief {scope, mode}` and `POST /api/trends/report {scope}`; `_cached_or_generate` checks the hour-bucket report cache first; `MAX_TOKENS = {brief-now: 2400, brief-daily: 1200, trend: 3000}`; Korean error map `ERR` (503 disabled, 409 no baseline/snapshot, 5xx upstream). `GET /api/brief/stream` streams the same generations over SSE (`step`/`delta`/`done`, in-band `error` after start) and shares the same hour-bucket cache; only complete text (`messageStop` received) is cached |
 | Tagging pipeline | `backend/app/tagging.py` | `ensure_tags(store, llm, now)` — one Converse call (`TAGS_MAX_TOKENS=8000`, thinking tokens included) per untagged latest ALL-snapshot bucket; `parse_tags` slices first `{` to last `}` then `json.loads`; `_norm_tags` drops out-of-vocabulary values and unknown videoIds, launders `comment` through `prompts.clean_text` (newline removal) truncated to `COMMENT_MAX=80` (non-strings become `None`), and always emits the 4-key shape `{topics, age, vibe, comment}`; any failure returns `None` without storing |
 | Tagging triggers | `backend/app/main.py` | lifespan scheduler: hourly `_collect_and_tag` (collect then `_tag_quietly`) plus a one-shot `startup-tags` job right after boot |
-| Report cache | `backend/app/store/table.py` | `get_report`/`put_report` keyed `REPORT#{kind}#{scope}` + hour bucket, `REPORT_TTL_DAYS=2`; responses carry `cached: true/false` |
+| Report cache | `backend/app/store/table.py` | `get_report`/`put_report` keyed `REPORT#{kind}#{scope}` + hour bucket, `REPORT_TTL_DAYS=2`; responses carry `cached: true/false`. A failed cache write is logged and the generated text is still returned |
 | Tag storage | `backend/app/store/table.py` | `get_tags`/`put_tags` keyed `TAGS#ALL` (pk, `keys.tags_pk()`) + `TS#{bucket}` (sk); tags stored as a JSON string, `TAGS_TTL_DAYS=2` |
 
 ### 3. Key Decisions
@@ -63,7 +63,7 @@ LLM 계층이다. Bedrock Converse API(`global.anthropic.claude-sonnet-5-6`, 서
 | 브리핑/리포트 엔드포인트 | `backend/app/api/brief.py` | `POST /api/brief {scope, mode}`, `POST /api/trends/report {scope}`. `_cached_or_generate`가 시간 버킷 캐시를 먼저 조회. `MAX_TOKENS = {brief-now: 2400, brief-daily: 1200, trend: 3000}`, 한국어 오류 맵 `ERR`(503 미설정, 409 기준/스냅샷 없음, 5xx 상류). `GET /api/brief/stream`은 같은 생성을 SSE로 스트리밍하고(`step`/`delta`/`done`, 시작 후엔 in-band `error`) 같은 시간 버킷 캐시를 공유한다 — 완결 텍스트(`messageStop` 수신)만 캐시한다 |
 | 태깅 파이프라인 | `backend/app/tagging.py` | `ensure_tags(store, llm, now)` — 태그 없는 최신 ALL 스냅샷 버킷당 Converse 1콜(`TAGS_MAX_TOKENS=8000`, 추론 토큰 포함). `parse_tags`가 첫 `{`부터 마지막 `}`까지 잘라 `json.loads`, `_norm_tags`가 어휘 밖 값과 모르는 videoId를 제거하고 `comment`는 `prompts.clean_text`로 세탁(개행 제거) 후 `COMMENT_MAX=80`자로 절단한다(비문자열은 `None`). 정규화 출력은 항상 `{topics, age, vibe, comment}` 4키다. 어떤 실패든 저장 없이 `None` 반환 |
 | 태깅 트리거 | `backend/app/main.py` | lifespan 스케줄러: 매시 `_collect_and_tag`(수집 후 `_tag_quietly`) + 기동 직후 1회 `startup-tags` 잡 |
-| 리포트 캐시 | `backend/app/store/table.py` | `REPORT#{kind}#{scope}` + 시간 버킷 키의 `get_report`/`put_report`, `REPORT_TTL_DAYS=2`. 응답에 `cached: true/false` 포함 |
+| 리포트 캐시 | `backend/app/store/table.py` | `REPORT#{kind}#{scope}` + 시간 버킷 키의 `get_report`/`put_report`, `REPORT_TTL_DAYS=2`. 응답에 `cached: true/false` 포함. 캐시 쓰기에 실패하면 로그만 남기고 생성한 글은 그대로 반환한다 |
 | 태그 저장 | `backend/app/store/table.py` | pk `TAGS#ALL`(`keys.tags_pk()`) + sk `TS#{bucket}` 키의 `get_tags`/`put_tags`. tags는 JSON 문자열로 저장, `TAGS_TTL_DAYS=2` |
 
 ### 3. 주요 결정

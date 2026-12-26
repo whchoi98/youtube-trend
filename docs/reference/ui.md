@@ -80,7 +80,7 @@ Chart inventory:
 |---|---|
 | `HistoryCharts.tsx` | Shared rank/views pair with reversed rank axis and linear/log views toggle. `windowHours` fixes the time domain and adds coverage information; existing long-gap handling is retained. |
 | `SelectedTrend.tsx`, `VideoSeriesPanel.tsx`, `ChartSeriesPanel.tsx` | Selected-content trend under the hero uses 168 hours; ordinary-video and music chart/song panels offer 24/168/720 hours. History endpoints retain their scope. Empty history is an ordinary data state. Archived details suppress the live selected-trend panel. |
-| `TrendsPanel.tsx` | Category-share stacked area chart and entry/exit bars with 48/168/720-hour periods. `stepHours > 1` is labelled as sampling; null first-bucket entry/exit values are not fabricated zeros. |
+| `TrendsPanel.tsx` | Category-share stacked area chart and entry/exit bars with 48/168/720-hour periods. Categories outside the eight are grouped as `기타` in a neutral color, as in the home distribution bar. `stepHours > 1` is labelled as sampling; null first-bucket entry/exit values are not fabricated zeros. |
 | `ComparePanel.tsx` | Multiple scoped series on one fixed window, with explicit missing-hour breaks and the summary described above. |
 
 Display timestamps use `format.ts` KST conversions independently of the browser's timezone; time-series CSV labels its timestamps as UTC.
@@ -194,7 +194,7 @@ Playwright builds the production bundle and tests it through a fresh loopback pr
 |---|---|
 | `HistoryCharts.tsx` | 반전 순위 축과 조회수 선형/로그 토글을 갖춘 공용 차트 쌍이다. `windowHours`로 시간축을 고정하고 적재 범위를 안내하며 기존 긴 공백 처리를 유지한다. |
 | `SelectedTrend.tsx`, `VideoSeriesPanel.tsx`, `ChartSeriesPanel.tsx` | 히어로 아래 선택 추이는 168시간이며 일반 영상·음악 차트/곡 패널은 24/168/720시간을 제공한다. 이력 API의 출처를 유지하고 빈 이력은 정상 데이터 상태다. 보관 상세는 현재 선택 추이 패널을 숨긴다. |
-| `TrendsPanel.tsx` | 분야 점유율 누적 면적 차트와 진입/이탈 막대 차트다. 기간은 48/168/720시간이며 `stepHours > 1`은 샘플 간격을 안내한다. 첫 버킷의 null을 0으로 만들지 않는다. |
+| `TrendsPanel.tsx` | 분야 점유율 누적 면적 차트와 진입/이탈 막대 차트다. 8분야 밖은 홈 분야 분포처럼 중립색 `기타`로 묶는다. 기간은 48/168/720시간이며 `stepHours > 1`은 샘플 간격을 안내한다. 첫 버킷의 null을 0으로 만들지 않는다. |
 | `ComparePanel.tsx` | 여러 출처의 이력을 고정 기간에 표시하며 결측 시간을 끊고 앞 절의 요약을 제공한다. |
 
 화면 시각은 브라우저 시간대와 관계없이 `format.ts`의 KST 변환을 쓰며 시계열 CSV는 UTC 시각임을 명시한다.

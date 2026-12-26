@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Extract home request lifecycle into a visibility-aware hook with cancellation, request coalescing, deadlines and retained-data refresh errors.
 - Add a Node.js 22 runtime selection, explicit typecheck command and actual frontend usage documentation.
 - Move briefings, reports and tagging to Claude Sonnet 5.6 (`global.anthropic.claude-sonnet-5-6`) at low thinking effort, double the token budgets because thinking tokens count toward them, and treat a refused or empty answer as an upstream error instead of caching it.
+- Upgrade FastAPI to 0.168 and Starlette to 1.11.
 
 ### Fixed
 - Keep archived music selections from borrowing ranks from another chart, and keep saved metadata/details usable when collection requests fail.
@@ -34,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Divide `viewsPerHour` by the time between the two snapshots instead of the time since the request, so the value no longer shrinks until the next collection.
 - Read category trends past the DynamoDB 1MB query limit; 72- and 96-hour requests were silently missing the most recent hours.
 - Mark a briefing as partial when its stream closes before completion.
+- Return a finished briefing or report even when its cache write fails, instead of ending the stream early or answering 500.
+- Group categories outside the eight as "기타" in the category trend chart; they were shown as a raw ID in the color of another category.
 
 ### Documentation and deployment
 - Synchronize README, architecture, onboarding, API/security references and internal verification commands with the deployed workspace; correct repository links and document browser-test boundaries.
@@ -141,6 +144,7 @@ First stable release. Everything below shipped after 0.1.0 (2026-08-04) and is l
 - 홈 요청 수명과 폴링을 전용 훅으로 분리했습니다. 요청 병합·취소·제한 시간을 적용하고 갱신 실패 시 기존 데이터를 유지합니다.
 - Node.js 22 선택 파일, 명시적 타입 검사 명령과 실제 프론트엔드 사용 안내를 추가했습니다.
 - 브리핑, 리포트, 태깅 모델을 Claude Sonnet 5.6(`global.anthropic.claude-sonnet-5-6`, 추론 강도 low)으로 바꿨습니다. 추론 토큰이 상한에 포함되므로 토큰 예산을 두 배로 올렸고, 거절되거나 빈 응답은 캐시하지 않고 상류 오류로 처리합니다.
+- FastAPI를 0.168로, Starlette를 1.11로 올렸습니다.
 
 ### 수정
 - 차트 밖 음악 영상에 다른 차트의 순위가 섞이지 않도록 수정했으며 수집 서버 연결 실패 시에도 저장한 상세를 열 수 있도록 보강했습니다.
@@ -151,6 +155,8 @@ First stable release. Everything below shipped after 0.1.0 (2026-08-04) and is l
 - 시간당 조회수(`viewsPerHour`)를 요청 시각이 아니라 두 스냅샷의 수집 시각 차이로 나눕니다. 다음 수집 전까지 값이 계속 작아지던 이슈를 해결했습니다.
 - 카테고리 추이를 DynamoDB Query 1MB 한도 이후까지 이어 읽습니다. 72시간과 96시간 조회에서 최신 구간이 오류 없이 빠지던 이슈를 해결했습니다.
 - 브리핑 스트림이 완료 전에 닫히면 부분 결과로 표시합니다.
+- 캐시 저장에 실패해도 생성을 마친 브리핑과 리포트를 그대로 반환합니다. 이전에는 스트림이 일찍 끝나거나 500으로 응답했습니다.
+- 점유율 추이 차트에서 8분야 밖의 카테고리를 "기타"로 묶습니다. 이전에는 번호로 표시되고 다른 분야와 색이 같았습니다.
 
 ### 문서와 배포
 - README, 아키텍처, 온보딩, API·보안 레퍼런스와 내부 검증 명령을 배포된 워크스페이스에 맞췄습니다. 저장소 링크와 브라우저 검증 범위도 정리했습니다.

@@ -21,6 +21,7 @@ React 19 + Vite + TypeScript SPA다. Node.js 22.12 이상(22 계열), 24 계열 
 | `src/router.ts` | `parseHash`, `buildHash`, `useRoute`. 기존 홈·주제·영상 링크와 탐색/비교 상태의 검증·왕복 |
 | `src/explorer.ts` | 필터 정규화, 출처별 색인·정렬, 보관함 복원, `resolveDetailEntry` 출처 일치 상세, 탐색 CSV 행 |
 | `src/comparison.ts` | 선택 키·중복/상한, 출처별 URL, 관측 정규화·요약·결측 시간 병합, 비교 CSV 행 |
+| `src/trends.ts` | 점유율 시계열을 차트 행으로 변환 (분야 정의 순서, 8분야 밖은 `기타`로 묶음) |
 | `src/api.ts` | 공용 JSON 요청. `ApiError`, 제한 시간(GET 20초/POST 120초), 외부 AbortSignal, 취소·타이머 정리, JSON 오류 |
 | `src/useHomeFeed.ts` | 초기 홈 조회, 표시 중·온라인 탭의 60초 폴링, 복귀 갱신, 요청 병합·취소·세대 가드, 이전 데이터와 갱신 오류 유지 |
 | `src/useComparison.ts` | 영상별 조회, 세대 가드·취소, 부분 실패·재시도, 기간 창 고정 |
