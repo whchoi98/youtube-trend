@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { feed, mockApi, videos } from './fixtures'
 import { THEMES } from '../src/themes'
 
@@ -259,4 +259,52 @@ test('primary actions retain readable contrast in all ten themes', async ({ page
   }
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'golden-hour')
+})
+
+function briefStream(...events: [event: string, data: unknown][]) {
+  return events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('')
+}
+
+async function openBrief(page: Page, body: string) {
+  await page.route('**/api/trends/categories**', route => route.fulfill({ json: { hours: 48, stepHours: 1, series: [] } }))
+  await page.route('**/api/brief/stream**', route => route.fulfill({ contentType: 'text/event-stream', body }))
+  await page.goto('/#/trends')
+  await page.getByRole('button', { name: '오늘의 브리핑', exact: true }).click()
+}
+
+test('a brief stream that closes before completion is marked as partial', async ({ page }) => {
+  await openBrief(page, briefStream(
+    ['step', { label: '프롬프트 구성', ms: 1 }], ['delta', { text: '음악 분야가 상위권을' }]))
+  await expect(page.getByText('음악 분야가 상위권을')).toBeVisible()
+  await expect(page.getByText('위 내용은 생성 도중 중단된 부분 결과입니다.')).toBeVisible()
+  await expect(page.getByText('연결이 끊겨 브리핑을 끝까지 받지 못했습니다. 다시 시도해 주세요.')).toBeVisible()
+})
+
+test('a brief stream that fails mid-response keeps the text and marks it as partial', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = window.fetch
+    window.fetch = (input, init) => {
+      if (!String(input).startsWith('/api/brief/stream')) return original(input, init)
+      let sent = false
+      return Promise.resolve(new Response(new ReadableStream({
+        pull(controller) {
+          if (sent) { controller.error(new TypeError('network error')); return }
+          sent = true
+          controller.enqueue(new TextEncoder().encode('event: delta\ndata: {"text":"음악 분야가 상위권을"}\n\n'))
+        },
+      })))
+    }
+  })
+  await openBrief(page, '')
+  await expect(page.getByText('음악 분야가 상위권을')).toBeVisible()
+  await expect(page.getByText('위 내용은 생성 도중 중단된 부분 결과입니다.')).toBeVisible()
+  await expect(page.getByText('네트워크 오류')).toBeVisible()
+})
+
+test('a completed brief stream shows no interruption notice', async ({ page }) => {
+  await openBrief(page, briefStream(
+    ['delta', { text: '음악 분야가 상위권을 차지했습니다.' }], ['done', { cached: true }]))
+  await expect(page.getByText('캐시된 응답 (같은 시간대 재사용)')).toBeVisible()
+  await expect(page.getByText('음악 분야가 상위권을 차지했습니다.')).toBeVisible()
+  await expect(page.locator('.brief-error')).toHaveCount(0)
 })
