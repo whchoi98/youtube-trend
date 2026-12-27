@@ -308,3 +308,16 @@ test('a completed brief stream shows no interruption notice', async ({ page }) =
   await expect(page.getByText('음악 분야가 상위권을 차지했습니다.')).toBeVisible()
   await expect(page.locator('.brief-error')).toHaveCount(0)
 })
+
+test('category trends group categories outside the eight under one neutral series', async ({ page }) => {
+  await page.route('**/api/trends/categories**', route => route.fulfill({
+    json: { hours: 48, stepHours: 1, series: ['2026-12-26T12', '2026-12-26T13'].map(ts => (
+      { ts, shares: { '10': 27, '20': 2, '22': 1 }, entered: null, exited: null })) },
+  }))
+  await page.goto('/#/trends')
+  const legend = page.locator('.recharts-legend-wrapper').first()
+  await expect(legend.locator('.recharts-legend-item-text')).toHaveText(['음악', '게임', '기타'])
+  const colors = await legend.locator('.recharts-legend-item-text').evaluateAll(
+    items => items.map(item => getComputedStyle(item).color))
+  expect(new Set(colors).size).toBe(3)
+})

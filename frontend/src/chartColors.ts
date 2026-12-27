@@ -20,6 +20,11 @@ export function categoricalPalette(): string[] {
   return CATEGORICAL
 }
 
+/** 8분야 밖('기타') 계열 — 분야 색과 섞이지 않는 중립 회색. */
+export function otherColor(): string {
+  return '#a1a1aa'
+}
+
 /** 단일 계열(순위/조회수 라인) 강조색 — 팔레트 1번(blue) 슬롯 재사용. */
 export function seriesAccent(): string {
   return CATEGORICAL[0]

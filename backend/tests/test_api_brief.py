@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
 from app.config import Settings
 from app.llm.bedrock import LlmDisabled, LlmUpstreamError
@@ -50,6 +51,22 @@ def test_brief_now_generates_then_caches(table):
     r2 = client.post("/api/brief", json={"scope": "all", "mode": "now"})
     assert r1.json()["cached"] is False and r2.json()["cached"] is True
     assert llm.calls == 1  # 캐시로 토큰 소비 시간당 1회 상한
+
+
+def test_brief_returns_text_when_report_cache_write_fails(table):
+    """생성을 마친 브리핑을 캐시 저장 실패 때문에 500으로 버리지 않는다."""
+    class BrokenCacheStore(TrendStore):
+        def put_report(self, *a, **kw):
+            raise ClientError({"Error": {"Code": "ThrottlingException"}}, "PutItem")
+
+    settings = Settings(table_name="t", yt_api_key="x", collect_enabled=False)
+    store = BrokenCacheStore(table)
+    client = TestClient(create_app(settings, store=store, yt=object(), llm=FakeLlm()),
+                        raise_server_exceptions=False)
+    store.put_snapshot("all", NOW, [card()])
+    res = client.post("/api/brief", json={"scope": "all", "mode": "now"})
+    assert res.status_code == 200
+    assert res.json() == {"brief": "브리핑 텍스트", "cached": False}
 
 
 def test_brief_daily_409_without_baseline(table):

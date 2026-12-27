@@ -4,13 +4,13 @@
 
 YouTube Trends — YouTube KR 급상승 동영상을 수집·분석하는 서비스다. 넷플릭스형 홈(히어로 빌보드·가로 스트립 행·인사이트 칩·테마 10종·좌측 사이드바 주제 TOP 20 뷰), 전체 Top30/분야별 Top20(8개 카테고리), 조회수 급증 행, 국가별 랭킹(미·일·영·인 Top20), YouTube Music 공식 차트 5종, 지금 뜨는 채널 랭킹(구독자·총조회 결합), 채널 스포트라이트(AWS·Anthropic·OpenAI, 맨 하단), 오늘 첫 진입·순위 역주행 행, AI 태깅 기반 주제·무드 행, 취향 퀴즈 추천, 추이 분석(영상·YouTube Music 차트 시계열, 카테고리 점유율), LLM 브리핑/추이 리포트(SSE 스트리밍 + 마크다운 렌더)를 제공한다. 화면·주제·선택 영상은 해시 URL(`#/series`, `#/topic/<rowKey>`, `?v=<videoId>[&m=1][&c=<chartId>]`)에 실려 뒤로가기·새로고침·링크 공유가 동작하고, 전역 검색(초성 지원)·관심 영상(북마크)·지난 방문 이후 새로 뜬 영상 행·공유(Web Share/클립보드)·토스트·오프라인 배너·오류 경계·스켈레톤 로딩·분야 분포 바·TOP 10 순위 스파크라인을 갖추며, 서브 화면·모달은 코드 분할로 지연 로드한다. 아이폰/아이패드 홈 화면 설치형 PWA(매니페스트 + 보수적 서비스 워커)를 지원한다.
 
-라이브: https://d2y73ug3aaah05.cloudfront.net (2026-08-04 최초 배포, 2026-09-13 워크스페이스 업그레이드 재배포 — [배포 기록](docs/verification/2026-09-13-production-deployment.md))
+라이브: https://d2y73ug3aaah05.cloudfront.net (2026-08-04 최초 배포, 2026-12-26 최근 재배포 — [배포 기록](docs/verification/2026-12-26-production-deployment.md))
 
 2026-09-13 워크스페이스 업그레이드: 영상 탐색(`#/explore`)의 초성·복합 필터/정렬·카드/표·페이지·CSV, 관심 보관함(`saved=1`), 최대 4편 비교(`#/compare`, 조회수/첫 관측 대비 증가/순위), 출처·기간을 보존하는 공유 링크와 모바일 하단 메뉴를 추가했다. 홈 API 갱신은 표시 중인 온라인 탭에서 실행하고, 실패 시 기존 데이터와 저장 정보를 유지한다. 상세는 `frontend/CLAUDE.md`와 ADR-004를 따른다.
 
 ## Tech Stack
 
-- Backend: Python 3.12 + FastAPI (`backend/` — pytest 151개, venv는 `backend/.venv`)
+- Backend: Python 3.12 + FastAPI (`backend/` — pytest 153개, venv는 `backend/.venv`)
 - Frontend: React 19 + Vite + TypeScript (`frontend/` — recharts, react-markdown + remark-gfm, PWA, Vitest 단위 테스트 + Playwright 브라우저 회귀 테스트)
 - IaC: AWS CDK Python (`infra/` — 스택 `YoutubeTrendsStack`, VPC existing/new 2모드)
 - Container: Docker 멀티스테이지 (`backend/Dockerfile`, 빌드 컨텍스트 = 저장소 루트)
@@ -33,7 +33,7 @@ backend/            - FastAPI 앱 + 테스트
   app/charts.py     - YouTube Music 공식 차트 5종 정의(재생목록 id·제목)
   app/spotlights.py - 채널 스포트라이트 3종 정의(AWS·Anthropic·OpenAI 핸들·제목)
   app/tagging.py    - 수집 후 AI 태깅 파이프라인 (버킷당 Bedrock 1콜, 멱등)
-  tests/            - pytest 151개 (moto 기반)
+  tests/            - pytest 153개 (moto 기반)
 frontend/           - React SPA (로고 YOUTUBE TREND MONITOR — 상단 메뉴 5화면:
                       홈 / 탐색 / 비교 / 시계열 / 점유율·리포트, 해시 URL 상태)
   src/components/   - ExplorerPanel/ExplorerCard(탐색·보관함), ComparePanel/ComparisonTray(비교),
@@ -45,6 +45,7 @@ frontend/           - React SPA (로고 YOUTUBE TREND MONITOR — 상단 메뉴 
                       ErrorBoundary, BackToTop, Icons, Modal
   src/explorer.ts   - 탐색 필터·출처 보존·보관 정보 복원·CSV 행
   src/comparison.ts - 출처별 비교 선택·관측 병합·요약·CSV 행
+  src/trends.ts     - 점유율 시계열 행 변환 (8분야 밖은 기타로 묶음)
   src/useHomeFeed.ts / useComparison.ts - 취소·오류 격리·요청 수명
   src/csv.ts        - CSV 직렬화·수식 방어·다운로드
   e2e/              - Playwright 데스크톱·모바일 회귀 테스트
@@ -67,7 +68,7 @@ docs/               - architecture.md, api-reference.md, onboarding.md,
 
 ## Key Commands
 
-- 백엔드 테스트: `cd backend && .venv/bin/pytest tests/ -q` (151개)
+- 백엔드 테스트: `cd backend && .venv/bin/pytest tests/ -q` (153개)
 - 프론트 게이트: `cd frontend && npm run typecheck && npm run test && npm run lint && npm run build` (단위 테스트: Vitest, 브라우저 회귀: Playwright, 린트: `npm run lint` — oxlint)
 - 브라우저 회귀: `cd frontend && npm run test:e2e` (Chromium 설치 필요, 테스트 API 사용)
 - Node.js: 루트 `.nvmrc`의 22 계열(최소 22.12), 또는 24/26 이상 지원

@@ -6,7 +6,8 @@ import {
 import { ApiError, fetchJson } from '../api'
 import type { Category, TrendBucket } from '../types'
 import { formatTsKst } from '../format'
-import { categoricalPalette, enteredColor, exitedColor } from '../chartColors'
+import { categoricalPalette, enteredColor, exitedColor, otherColor } from '../chartColors'
+import { OTHER_ID, shareRows } from '../trends'
 import { PeriodToggle } from './PeriodToggle'
 
 // 점유율 패널 전용 기간 — 기존 기본 48시간을 유지하면서 일주일/한 달을 더한다
@@ -30,8 +31,6 @@ const TOOLTIP_STYLE = {
   border: '1px solid var(--border)',
   color: 'var(--text)',
 }
-
-type ShareRow = { ts: string; entered: number | null; exited: number | null; [catId: string]: number | string | null }
 
 /** 카테고리 점유율 스택 차트 + 진입/이탈 막대 — 하단 패널용. */
 export function TrendsPanel() {
@@ -91,41 +90,18 @@ export function TrendsPanel() {
     }
   }, [loadTrend])
 
-  const nameOf = useMemo(() => {
-    const map = new Map<string, string>()
-    if (categories.status === 'ready') {
-      for (const c of categories.data) map.set(c.id, c.name)
-    }
-    return (id: string) => map.get(id) ?? (id === '' ? '기타' : id)
-  }, [categories])
+  const { ids: catIds, rows } = useMemo(() => shareRows(
+    trend.status === 'ready' ? trend.data : [],
+    categories.status === 'ready' ? categories.data.map((c) => c.id) : [],
+  ), [trend, categories])
 
-  const { catIds, rows, colorIdx } = useMemo(() => {
-    if (trend.status !== 'ready') {
-      return { catIds: [] as string[], rows: [] as ShareRow[], colorIdx: {} as Record<string, number> }
-    }
-    const present = new Set<string>()
-    for (const b of trend.data) for (const id of Object.keys(b.shares)) present.add(id)
-    const known = categories.status === 'ready' ? categories.data.map((c) => c.id) : []
-    const orderedKnown = known.filter((id) => present.has(id))
-    const extra = Array.from(present).filter((id) => !known.includes(id)).sort()
-    const ids = [...orderedKnown, ...extra]
-    // 백엔드 shares는 그 시간대에 실제로 등장한 catId만 포함한다 — 한 시간이라도 순위권
-    // 밖으로 빠진 카테고리는 그 버킷에서 undefined가 되어 스택 AreaChart가 끊긴다.
-    // 전체 series에서 등장한 catId(ids)를 기준으로 누락분을 0으로 채운다.
-    const data: ShareRow[] = trend.data.map((b) => ({
-      ts: b.ts,
-      entered: b.entered,
-      exited: b.exited,
-      ...Object.fromEntries(ids.map((id) => [id, b.shares[id] ?? 0])),
-    }))
-    // 색 슬롯은 카테고리 정의 순서(/api/categories)에 고정한다 — 등장 카테고리를 압축한
-    // 인덱스를 쓰면 홈의 분야 분포 바(정의 순서 슬롯)와 같은 분야가 다른 색이 된다
-    const colorIdx: Record<string, number> = Object.fromEntries(
-      ids.map((id) => [id, known.includes(id) ? known.indexOf(id) : known.length + extra.indexOf(id)]))
-    return { catIds: ids, rows: data, colorIdx }
-  }, [trend, categories])
-
+  // 이름과 색 슬롯은 분야 정의 순서(/api/categories)에 고정한다 — 등장한 분야만 센
+  // 인덱스를 쓰면 홈의 분야 분포 바(정의 순서 슬롯)와 같은 분야가 다른 색이 된다
+  const defined = categories.status === 'ready' ? categories.data : []
+  const nameOf = (id: string) => defined.find((c) => c.id === id)?.name ?? '기타'
   const palette = categoricalPalette()
+  const colorOf = (id: string) => (id === OTHER_ID
+    ? otherColor() : palette[defined.findIndex((c) => c.id === id) % palette.length])
   const isLoading = categories.status === 'loading' || trend.status === 'loading'
   const errorMsg = trend.status === 'error' ? trend.message : categories.status === 'error' ? categories.message : null
 
@@ -177,13 +153,13 @@ export function TrendsPanel() {
             <Legend itemSorter={null} />
             {catIds.map((id) => (
               <Area
-                key={id || '__uncategorized'}
+                key={id}
                 type="monotone"
                 dataKey={id}
                 stackId="cat"
                 name={nameOf(id)}
-                stroke={palette[colorIdx[id] % palette.length]}
-                fill={palette[colorIdx[id] % palette.length]}
+                stroke={colorOf(id)}
+                fill={colorOf(id)}
                 fillOpacity={0.75}
               />
             ))}
