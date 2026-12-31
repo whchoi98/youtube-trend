@@ -4,7 +4,7 @@
 
 YouTube Trends — YouTube KR 급상승 동영상을 수집·분석하는 서비스다. 넷플릭스형 홈(히어로 빌보드·가로 스트립 행·인사이트 칩·테마 10종·좌측 사이드바 주제 TOP 20 뷰), 전체 Top30/분야별 Top20(8개 카테고리), 조회수 급증 행, 국가별 랭킹(미·일·영·인 Top20), YouTube Music 공식 차트 5종, 지금 뜨는 채널 랭킹(구독자·총조회 결합), 채널 스포트라이트(AWS·Anthropic·OpenAI, 맨 하단), 오늘 첫 진입·순위 역주행 행, AI 태깅 기반 주제·무드 행, 취향 퀴즈 추천, 추이 분석(영상·YouTube Music 차트 시계열, 카테고리 점유율), LLM 브리핑/추이 리포트(SSE 스트리밍 + 마크다운 렌더)를 제공한다. 화면·주제·선택 영상은 해시 URL(`#/series`, `#/topic/<rowKey>`, `?v=<videoId>[&m=1][&c=<chartId>]`)에 실려 뒤로가기·새로고침·링크 공유가 동작하고, 전역 검색(초성 지원)·관심 영상(북마크)·지난 방문 이후 새로 뜬 영상 행·공유(Web Share/클립보드)·토스트·오프라인 배너·오류 경계·스켈레톤 로딩·분야 분포 바·TOP 10 순위 스파크라인을 갖추며, 서브 화면·모달은 코드 분할로 지연 로드한다. 아이폰/아이패드 홈 화면 설치형 PWA(매니페스트 + 보수적 서비스 워커)를 지원한다.
 
-라이브: https://d2y73ug3aaah05.cloudfront.net (2026-08-04 최초 배포, 2026-12-31 최근 재배포 — [배포 기록](docs/verification/2026-12-31-production-deployment.md))
+라이브: https://d2y73ug3aaah05.cloudfront.net (2026-08-04 최초 배포, 2026-12-31 최근 재배포 — [배포 기록](docs/verification/2026-12-31-collection-alarm-deployment.md))
 
 2026-09-13 워크스페이스 업그레이드: 영상 탐색(`#/explore`)의 초성·복합 필터/정렬·카드/표·페이지·CSV, 관심 보관함(`saved=1`), 최대 4편 비교(`#/compare`, 조회수/첫 관측 대비 증가/순위), 출처·기간을 보존하는 공유 링크와 모바일 하단 메뉴를 추가했다. 홈 API 갱신은 표시 중인 온라인 탭에서 실행하고, 실패 시 기존 데이터와 저장 정보를 유지한다. 상세는 `frontend/CLAUDE.md`와 ADR-004를 따른다.
 
@@ -96,7 +96,8 @@ docs/               - architecture.md, api-reference.md, onboarding.md,
 - 오류 계약: 모든 오류 응답은 `{"error": "<한국어 메시지>"}` 본문 + 4xx/5xx 상태 코드다. 예외 없음.
 - 파생 필드 null vs 0 계약: 계산 불가(예: 비교할 이전 스냅샷 없음)는 `null`, 실측 0은 `0`이다. 둘을 절대 혼용하지 않는다.
 - DynamoDB 키 규칙(pk/sk 포맷)은 `backend/app/store/keys.py` 단일 정의다. 다른 파일에서 키 문자열을 직접 조립하지 않는다.
-- 시크릿은 `.env` 단일 공급이다: `YT_API_KEY`(필수), `AWS_BEARER_TOKEN_BEDROCK`(선택 — 없으면 LLM 엔드포인트만 503), `ORIGIN_VERIFY_TOKEN`(고정 권장), `ALARM_EMAIL`(선택 — 수집 중단 경보 수신 주소), `VPC_MODE`/`VPC_NAME`/`APP_SECRET_NAME`. `deploy.sh`가 Secrets Manager(`youtube-trends/app`)로 push 하고 스택은 이름 참조만 한다. 시크릿 값은 어떤 파일·로그·출력에도 기록하지 않는다.
+- 시크릿은 `.env` 단일 공급이다: `YT_API_KEY`(필수), `AWS_BEARER_TOKEN_BEDROCK`(선택 — 없으면 LLM 엔드포인트만 503), `ORIGIN_VERIFY_TOKEN`(고정 권장), `VPC_MODE`/`VPC_NAME`/`APP_SECRET_NAME`. `deploy.sh`가 Secrets Manager(`youtube-trends/app`)로 push 하고 스택은 이름 참조만 한다. 시크릿 값은 어떤 파일·로그·출력에도 기록하지 않는다.
+- `ALARM_EMAIL`(선택 — 수집 중단 경보 수신 주소)은 시크릿이 아닌 CDK 설정이다. Secrets Manager로 보내지 않으며 합성된 템플릿에 구독 주소로 그대로 들어간다. 현재 운영은 이메일 없이 경보만 사용한다.
 - Bedrock 호출은 Bearer 토큰 인증 전용이다. SigV4/IAM 인증 코드를 추가하지 않는다.
 - 스냅샷 범위 조회(`/api/trends/categories`)는 96h까지 전 버킷 Query(1MB를 넘으면 이어 읽음), 97~720h는 step=ceil(hours/96) 간격 GetItem 다운샘플이다(`store.snapshots_sampled`, 응답에 `stepHours`). 영상·차트 시계열은 곡/영상별 소형 아이템이라 hours 상한 720을 그대로 Query 한다.
 - 프론트 화면 상태의 단일 원천은 해시 URL이다(`frontend/src/router.ts`): 화면(view)·탐색 조건(explore)·비교 선택/기간/지표(compare/compareHours/compareMetric)·사이드바 주제(focus)·선택 영상(video/music/chart — `c=<chartId>`는 YouTube Music 차트 곡의 차트 시계열 표시용)은 route에서 파생하고, 사용자 동작은 `navigate`(히스토리 push), 데이터 회전에 따른 정정은 `replace`로 반영한다. 별도 라우터 라이브러리를 추가하지 않는다(ADR-003).
