@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta, timezone
 from app.collector.run import collect_all
 from app.collector.youtube import UpstreamError
@@ -110,3 +111,13 @@ def test_collect_writes_chart_points_for_month_series(table):
     pts = store.chart_video_history("songs", "pl-PL4fGSI1",
                                     NOW - timedelta(hours=2), NOW)
     assert len(pts) == 1 and pts[0]["rank"] == 1
+
+
+def test_success_log_only_when_overall_scope_is_collected(table, caplog):
+    # 수집 중단 경보(infra/stacks/monitoring.py)가 이 로그의 유무로 판정한다
+    caplog.set_level(logging.INFO, logger="app.collector.run")
+    done = lambda: [m for m in caplog.messages if m.startswith("collect done bucket=")]
+    collect_all(TrendStore(table), FakeYT(fail_categories={None}), NOW)
+    assert done() == []
+    collect_all(TrendStore(table), FakeYT(fail_categories={"20"}), NOW)
+    assert len(done()) == 1

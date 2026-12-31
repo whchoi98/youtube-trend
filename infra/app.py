@@ -16,6 +16,7 @@ YoutubeTrendsStack(
     vpc_mode=os.environ.get("VPC_MODE", "existing"),
     vpc_name=os.environ.get("VPC_NAME", "cc-on-bedrock-vpc"),
     secret_name=os.environ.get("APP_SECRET_NAME", "youtube-trends/app"),
+    alarm_email=os.environ.get("ALARM_EMAIL"),
     env=cdk.Environment(account=os.environ.get("CDK_DEFAULT_ACCOUNT"),
                         region="ap-northeast-2"),
 )
