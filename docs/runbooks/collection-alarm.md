@@ -38,6 +38,14 @@ aws cloudwatch set-alarm-state --region ap-northeast-2 \
   --state-value ALARM --state-reason "delivery test"
 ```
 
+Without `ALARM_EMAIL`, check the state yourself. `OK` is normal:
+
+```bash
+aws cloudwatch describe-alarms --region ap-northeast-2 \
+  --alarm-names youtube-trends-collection-stalled \
+  --query 'MetricAlarms[0].[StateValue,StateUpdatedTimestamp,StateReason]' --output text
+```
+
 ### 2. Find the cause after an alarm
 
 ```bash
@@ -104,6 +112,14 @@ CloudWatch 경보 `youtube-trends-collection-stalled`는 정각 수집이 75분 
 aws cloudwatch set-alarm-state --region ap-northeast-2 \
   --alarm-name youtube-trends-collection-stalled \
   --state-value ALARM --state-reason "delivery test"
+```
+
+`ALARM_EMAIL`을 쓰지 않으면 상태를 직접 확인한다. `OK`가 정상이다.
+
+```bash
+aws cloudwatch describe-alarms --region ap-northeast-2 \
+  --alarm-names youtube-trends-collection-stalled \
+  --query 'MetricAlarms[0].[StateValue,StateUpdatedTimestamp,StateReason]' --output text
 ```
 
 ### 2. 경보를 받은 뒤 원인 확인
