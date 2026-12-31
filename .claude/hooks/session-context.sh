@@ -10,7 +10,7 @@ echo "스택: Python 3.12 FastAPI(backend) / React 19+Vite+TS(frontend) / CDK Py
 echo "라이브: https://d2y73ug3aaah05.cloudfront.net (계정 종속 — 재배포 시 변동)"
 echo ""
 echo "핵심 명령:"
-echo "  백엔드 테스트: cd backend && .venv/bin/pytest tests/ -q   (153개)"
+echo "  백엔드 테스트: cd backend && .venv/bin/pytest tests/ -q   (154개)"
 echo "  프론트 게이트: cd frontend && npx tsc --noEmit && npm run test && npm run build   (vitest 152개)"
 echo "  CDK synth:     cd infra && npx aws-cdk@2 synth   (시스템 cdk 버전 비호환 — 반드시 npx aws-cdk@2)"
 echo "  배포:          ./scripts/deploy.sh"
@@ -30,7 +30,7 @@ fi
 # .env 상태 (키 존재 여부만 — 값은 출력하지 않는다)
 if [ -f .env ]; then
     ENV_STATUS=""
-    for KEY in YT_API_KEY AWS_BEARER_TOKEN_BEDROCK ORIGIN_VERIFY_TOKEN VPC_MODE VPC_NAME APP_SECRET_NAME; do
+    for KEY in YT_API_KEY AWS_BEARER_TOKEN_BEDROCK ORIGIN_VERIFY_TOKEN VPC_MODE VPC_NAME APP_SECRET_NAME ALARM_EMAIL; do
         if grep -qE "^${KEY}=." .env 2>/dev/null; then
             ENV_STATUS="$ENV_STATUS $KEY=설정됨"
         else

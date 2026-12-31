@@ -34,7 +34,7 @@ backend/.venv/bin/python -m pip install -r backend/requirements-dev.txt
 
 # 인프라: cdk.json이 호출하는 전용 가상환경
 python3.12 -m venv infra/.venv
-infra/.venv/bin/python -m pip install -r infra/requirements.txt
+infra/.venv/bin/python -m pip install -r infra/requirements-dev.txt
 ```
 
 `infra/cdk.json`의 앱 명령은 `.venv/bin/python app.py`다. 시스템 Python에 의존성만 설치해도 이 경로는 생기지 않으므로 `infra/.venv`를 준비한다. `scripts/setup.sh`는 백엔드·프론트 의존성, `.env`, 백엔드 테스트와 훅 설치를 처리하지만 인프라 가상환경은 만들지 않는다.
@@ -56,6 +56,7 @@ cp .env.example .env
 | `ORIGIN_VERIFY_TOKEN` | 고정 권장 | 미설정 시 배포마다 재생성되어 CloudFront 전파 동안 403 창이 생긴다 |
 | `VPC_MODE` / `VPC_NAME` | 기본값 있음 | `existing`(태그 조회) 또는 `new`(신규 생성) |
 | `APP_SECRET_NAME` | 기본값 있음 | Secrets Manager 시크릿 이름 (기본 `youtube-trends/app`) |
+| `ALARM_EMAIL` | 선택 | 수집 중단 경보를 받을 이메일. 없으면 경보만 생성된다([런북](runbooks/collection-alarm.md)) |
 
 `.env`는 git에 커밋하지 않는다. `deploy.sh`가 추적 여부를 검사해 추적 중이면 배포를 거부한다. 시크릿 값은 문서·로그·커밋에 기록하지 않는다.
 
@@ -105,6 +106,9 @@ npm run dev
 
 # 프로덕션 번들로 브라우저 회귀를 실행한다
 (cd frontend && npm run test:e2e)
+
+# 수집 중단 경보의 CDK 테스트
+(cd infra && .venv/bin/pytest -q)
 
 # CDK synth (헤더 값을 출력하지 않고 템플릿 생성)
 (cd infra && npx aws-cdk@2 synth --quiet)

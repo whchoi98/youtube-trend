@@ -150,6 +150,7 @@ All secrets and settings are supplied through a single `.env` file. `deploy.sh` 
 | `VPC_MODE` | `existing` (look up an existing VPC) or `new` (create a new VPC) | `existing` |
 | `VPC_NAME` | Name tag of the VPC to look up when `VPC_MODE=existing` | `cc-on-bedrock-vpc` |
 | `APP_SECRET_NAME` | Secrets Manager secret name that `deploy.sh` creates/updates | `youtube-trends/app` |
+| `ALARM_EMAIL` | Recipient of the [collection alarm](docs/runbooks/collection-alarm.md). Optional — if empty, the alarm is created but no email is sent | (empty) |
 
 ### VPC Modes
 
@@ -199,7 +200,7 @@ See [docs/runbooks/secret-rotation.md](docs/runbooks/secret-rotation.md) for the
 youtube-trends/
   backend/           # FastAPI app (collector, store, derive, tagging, llm, api)
     app/             # Application source
-    tests/           # pytest suite (153 tests)
+    tests/           # pytest suite (154 tests)
     Dockerfile       # Multi-stage image (build context = repo root)
   frontend/          # React 19 + Vite + TypeScript SPA (recharts, react-markdown, remark-gfm)
     src/             # Trend Monitor SPA (App.tsx, components, API client)
@@ -427,6 +428,7 @@ npm run dev
 | `VPC_MODE` | `existing`(기존 VPC 조회) 또는 `new`(신규 VPC 생성) | `existing` |
 | `VPC_NAME` | `VPC_MODE=existing`일 때 조회할 VPC의 Name 태그 | `cc-on-bedrock-vpc` |
 | `APP_SECRET_NAME` | `deploy.sh`가 생성/갱신하는 Secrets Manager 시크릿 이름 | `youtube-trends/app` |
+| `ALARM_EMAIL` | [수집 중단 경보](docs/runbooks/collection-alarm.md)를 받을 이메일. 선택 — 비어 있으면 경보만 생성되고 이메일은 발송되지 않습니다 | (빈 값) |
 
 ### VPC 모드
 
@@ -476,7 +478,7 @@ npm run dev
 youtube-trends/
   backend/           # FastAPI 앱 (collector, store, derive, tagging, llm, api)
     app/             # 애플리케이션 소스
-    tests/           # pytest 스위트 (153개 테스트)
+    tests/           # pytest 스위트 (154개 테스트)
     Dockerfile       # 멀티스테이지 이미지 (빌드 컨텍스트 = 저장소 루트)
   frontend/          # React 19 + Vite + TypeScript SPA (recharts, react-markdown, remark-gfm)
     src/             # Trend Monitor SPA (App.tsx, 컴포넌트, API 클라이언트)

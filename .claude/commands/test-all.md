@@ -36,6 +36,10 @@ Chromium이 설치돼 있어야 한다. 설치 방법은 `frontend/README.md`를
 인프라 변경이나 배포 준비에 필요한 경우:
 
 ```bash
+cd infra && .venv/bin/pytest -q
+```
+
+```bash
 cd infra && npx aws-cdk@2 synth --quiet
 ```
 

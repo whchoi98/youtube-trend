@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Searchable video explorer with source/category/movement filters, card/table layouts, pagination, direct bookmark management and full-result CSV export.
 - Up to four scoped video comparisons, three periods and metrics, partial-error recovery, observation summaries and time-series CSV.
 - Shareable explorer/comparison URL state, persistent comparison tray, mobile bottom navigation, collapsible filters and desktop/mobile Playwright regression tests.
+- CloudWatch alarm that emails `ALARM_EMAIL` when no hourly collection succeeds for 75 minutes and again on recovery, with a [runbook](docs/runbooks/collection-alarm.md).
 
 ### Changed
 - Extract home request lifecycle into a visibility-aware hook with cancellation, request coalescing, deadlines and retained-data refresh errors.
@@ -139,6 +140,7 @@ First stable release. Everything below shipped after 0.1.0 (2026-08-04) and is l
 - 출처·카테고리·순위 움직임 필터, 카드/표 보기, 페이지 이동, 관심 영상 직접 관리와 전체 결과 CSV 내보내기를 갖춘 영상 탐색 화면을 추가했습니다.
 - 최대 4편의 출처별 영상 비교, 3가지 기간·지표, 부분 오류 복구, 관측 요약표와 시계열 CSV를 추가했습니다.
 - 탐색·비교 조건을 복원하는 URL, 비교 목록, 모바일 하단 내비게이션, 접을 수 있는 필터와 데스크톱·모바일 Playwright 회귀 테스트를 추가했습니다.
+- 정각 수집이 75분 동안 성공하지 못하면 `ALARM_EMAIL`로 알리고 복구되면 다시 알리는 CloudWatch 경보와 [런북](docs/runbooks/collection-alarm.md)을 추가했습니다.
 
 ### 변경
 - 홈 요청 수명과 폴링을 전용 훅으로 분리했습니다. 요청 병합·취소·제한 시간을 적용하고 갱신 실패 시 기존 데이터를 유지합니다.
