@@ -20,6 +20,7 @@ allowed-tools: Read, Glob, Bash(./scripts/deploy.sh:*), Bash(./scripts/smoke.sh:
 | `AWS_BEARER_TOKEN_BEDROCK` | 선택이다. 없으면 LLM 503·태깅 생략 상태를 알리고, 사용자가 승인한 범위에서 배포를 진행한다. |
 | `ORIGIN_VERIFY_TOKEN` | 고정을 권장한다. 재배포에서는 기존 설정과의 일치 여부를 값 노출 없이 확인한다. |
 | `VPC_MODE`, `VPC_NAME`, `APP_SECRET_NAME` | 현재 배포와 프로젝트 설정을 따른다. |
+| `ALARM_EMAIL` | 선택이다. 없으면 수집 중단 경보가 이메일로 발송되지 않는다고 알린다. |
 
 생성 CloudFormation 템플릿에는 원본 검증 헤더 값이 포함된다. 원문을 출력하지 말고 속성 변경 경로만 확인하며 `synth --quiet`와 보호된 생성 디렉터리를 사용한다.
 

@@ -120,6 +120,7 @@ flowchart LR
 | `AlbSg` | Security group | Inbound 80 from CloudFront origin-facing prefix list only |
 | `Dist` | CloudFront distribution | Default behavior cached; `/api/*` caching disabled, all methods, custom header `X-Origin-Verify` to origin |
 | `AppSecret` | Secrets Manager reference | `from_secret_name_v2` — YouTube/Bedrock API keys pushed by `scripts/deploy.sh` and referenced without embedding their values |
+| `CollectSuccessFilter` / `CollectionStalledAlarm` / `AlarmTopic` | Logs metric filter, CloudWatch alarm, SNS topic | `infra/stacks/monitoring.py` — emails `ALARM_EMAIL` when no hourly collection succeeds for 75 minutes, and on recovery ([runbook](runbooks/collection-alarm.md)) |
 
 ### Deployed Resources
 
@@ -267,6 +268,7 @@ flowchart LR
 | `AlbSg` | 보안 그룹 | 인바운드 80을 CloudFront origin-facing prefix list에만 허용 |
 | `Dist` | CloudFront 배포 | 기본 동작 캐시; `/api/*`는 캐시 비활성 + 전체 메서드 허용, 오리진에 `X-Origin-Verify` 커스텀 헤더 부착 |
 | `AppSecret` | Secrets Manager 참조 | `from_secret_name_v2` — YouTube/Bedrock API 키는 `scripts/deploy.sh`가 push하며 값을 삽입하지 않고 참조 |
+| `CollectSuccessFilter` / `CollectionStalledAlarm` / `AlarmTopic` | Logs 지표 필터, CloudWatch 경보, SNS 토픽 | `infra/stacks/monitoring.py` — 정각 수집이 75분 동안 성공하지 못하면 `ALARM_EMAIL`로 알리고 복구되면 다시 알린다([런북](runbooks/collection-alarm.md)) |
 
 ### 배포된 리소스
 

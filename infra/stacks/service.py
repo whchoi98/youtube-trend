@@ -10,12 +10,13 @@ from aws_cdk import (
 )
 from constructs import Construct
 
+from stacks.monitoring import add_collection_alarm
 from stacks.network import resolve_vpc
 
 
 class YoutubeTrendsStack(Stack):
     def __init__(self, scope: Construct, cid: str, *, vpc_mode: str,
-                 vpc_name: str, secret_name: str, **kw):
+                 vpc_name: str, secret_name: str, alarm_email: str | None = None, **kw):
         super().__init__(scope, cid, **kw)
         vpc = resolve_vpc(self, vpc_mode, vpc_name)
 
@@ -37,14 +38,14 @@ class YoutubeTrendsStack(Stack):
             runtime_platform=ecs.RuntimePlatform(
                 cpu_architecture=ecs.CpuArchitecture.ARM64,
                 operating_system_family=ecs.OperatingSystemFamily.LINUX))
+        log_driver = ecs.AwsLogDriver(
+            stream_prefix="app", log_retention=logs.RetentionDays.TWO_WEEKS)
         container = task.add_container(
             "app",
             image=ecs.ContainerImage.from_asset(
                 directory="..", file="backend/Dockerfile",
                 platform=None),  # 빌드 호스트가 aarch64 — 네이티브 빌드
-            logging=ecs.LogDrivers.aws_logs(
-                stream_prefix="app",
-                log_retention=logs.RetentionDays.TWO_WEEKS),
+            logging=log_driver,
             environment={"TABLE_NAME": table.table_name, "COLLECT_ENABLED": "true"},
             secrets={
                 "YT_API_KEY": ecs.Secret.from_secrets_manager(app_secret, "YT_API_KEY"),
@@ -63,6 +64,7 @@ class YoutubeTrendsStack(Stack):
             actions=["ecr:BatchCheckLayerAvailability", "ecr:GetDownloadUrlForLayer", "ecr:BatchGetImage"],
             resources=["arn:aws:ecr:ap-northeast-2:914738172881:repository/aws-guardduty-agent-fargate"]))
         # 의도: Bedrock IAM 정책은 부여하지 않는다(Bearer 인증 — Global Constraints).
+        add_collection_alarm(self, log_driver.log_group, alarm_email)
 
         service = ecs.FargateService(
             self, "Service", cluster=cluster, task_definition=task,
